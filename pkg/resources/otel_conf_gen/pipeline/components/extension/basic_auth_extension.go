@@ -15,6 +15,8 @@
 package extension
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strings"
@@ -42,13 +44,13 @@ type BasicAuthExtensionConfig struct {
 // BasicAuthEnvVarNames returns the env var names for basicauth username and password
 // for the given output namespace and name.
 func BasicAuthEnvVarNames(namespacedName v1alpha1.NamespacedName) (userVar, passVar string) {
-	base := fmt.Sprintf("TC_BASICAUTH_%s_%s", sanitizeEnvVarSegment(namespacedName.Namespace), sanitizeEnvVarSegment(namespacedName.Name))
+	base := fmt.Sprintf("TC_BASICAUTH_%s_%s_%s", sanitizeEnvVarSegment(namespacedName.Namespace), sanitizeEnvVarSegment(namespacedName.Name), strings.ToUpper(outputHash(namespacedName)))
 	return base + "_USERNAME", base + "_PASSWORD"
 }
 
 // BasicAuthSecretKeys returns the secret data keys for basicauth username and password.
 func BasicAuthSecretKeys(namespacedName v1alpha1.NamespacedName) (userKey, passKey string) {
-	base := fmt.Sprintf("basicauth_%s_%s", sanitizeSecretKeySegment(namespacedName.Namespace), sanitizeSecretKeySegment(namespacedName.Name))
+	base := fmt.Sprintf("basicauth_%s_%s_%s", sanitizeSecretKeySegment(namespacedName.Namespace), sanitizeSecretKeySegment(namespacedName.Name), outputHash(namespacedName))
 	return base + "_username", base + "_password"
 }
 
@@ -66,6 +68,12 @@ var (
 	nonAlphanumUpperRe = regexp.MustCompile(`[^A-Z0-9]`)
 	nonAlphanumLowerRe = regexp.MustCompile(`[^a-z0-9]`)
 )
+
+// Sanitizing maps "-" and "." to "_", so the readable segments alone can be the same for two different outputs.
+func outputHash(namespacedName v1alpha1.NamespacedName) string {
+	sum := sha256.Sum256([]byte(namespacedName.String()))
+	return hex.EncodeToString(sum[:4])
+}
 
 func sanitizeEnvVarSegment(s string) string {
 	return nonAlphanumUpperRe.ReplaceAllString(strings.ToUpper(s), "_")

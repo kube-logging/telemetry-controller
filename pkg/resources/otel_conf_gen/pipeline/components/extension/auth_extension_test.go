@@ -119,3 +119,27 @@ func TestAuthSecretData_secretContentIsNotExpandedByCollector(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthNames_distinctOutputsNeverShareCredentials(t *testing.T) {
+	outputs := []v1alpha1.NamespacedName{
+		{Namespace: "team-prod", Name: "es"},
+		{Namespace: "team", Name: "prod-es"},
+		{Namespace: "team", Name: "prod.es"},
+		{Namespace: "team.prod", Name: "es"},
+	}
+
+	seen := map[string]v1alpha1.NamespacedName{}
+	claim := func(owner v1alpha1.NamespacedName, names ...string) {
+		for _, name := range names {
+			if other, taken := seen[name]; taken {
+				t.Errorf("%s and %s share %q", other, owner, name)
+			}
+			seen[name] = owner
+		}
+	}
+	for _, output := range outputs {
+		userVar, passVar := BasicAuthEnvVarNames(output)
+		userKey, passKey := BasicAuthSecretKeys(output)
+		claim(output, BearerAuthEnvVarName(output), BearerAuthSecretKey(output), userVar, passVar, userKey, passKey)
+	}
+}

@@ -16,6 +16,7 @@ package extension
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
@@ -30,12 +31,12 @@ type BearerTokenAuthExtensionConfig struct {
 // BearerAuthEnvVarName returns the env var name for bearerauth token
 // for the given output namespace and name.
 func BearerAuthEnvVarName(namespacedName v1alpha1.NamespacedName) string {
-	return fmt.Sprintf("TC_BEARERAUTH_%s_%s_TOKEN", sanitizeEnvVarSegment(namespacedName.Namespace), sanitizeEnvVarSegment(namespacedName.Name))
+	return fmt.Sprintf("TC_BEARERAUTH_%s_%s_%s_TOKEN", sanitizeEnvVarSegment(namespacedName.Namespace), sanitizeEnvVarSegment(namespacedName.Name), strings.ToUpper(outputHash(namespacedName)))
 }
 
 // BearerAuthSecretKey returns the secret data key for bearerauth token.
 func BearerAuthSecretKey(namespacedName v1alpha1.NamespacedName) string {
-	return fmt.Sprintf("bearerauth_%s_%s_token", sanitizeSecretKeySegment(namespacedName.Namespace), sanitizeSecretKeySegment(namespacedName.Name))
+	return fmt.Sprintf("bearerauth_%s_%s_%s_token", sanitizeSecretKeySegment(namespacedName.Namespace), sanitizeSecretKeySegment(namespacedName.Name), outputHash(namespacedName))
 }
 
 func GenerateBearerAuthExtensionsForOutput(output components.OutputWithSecretData) BearerTokenAuthExtensionConfig {
