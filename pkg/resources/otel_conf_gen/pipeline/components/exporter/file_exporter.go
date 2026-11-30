@@ -18,10 +18,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
+	"strings"
 
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
+	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
+)
+
+const (
+	// FileExporterBaseDirectory is the host directory under which every file output gets its own subdirectory.
+	FileExporterBaseDirectory = "/var/lib/otelcol/file_exporter"
+
+	defaultFileExporterFileName = "output"
 )
 
 func GenerateFileExporter(ctx context.Context, resourceRelations components.ResourceRelations) map[string]any {
@@ -41,9 +51,26 @@ func GenerateFileExporter(ctx context.Context, resourceRelations components.Reso
 				continue
 			}
 
+			fileValues["path"] = FileExporterPath(output.Output)
+
 			result[fmt.Sprintf("file/%s_%s", output.Output.Namespace, output.Output.Name)] = fileValues
 		}
 	}
 
 	return result
+}
+
+// FileExporterDirectory is the only host directory the output may write to.
+func FileExporterDirectory(output v1alpha1.NamespacedName) string {
+	return path.Join(FileExporterBaseDirectory, output.Namespace, output.Name)
+}
+
+// FileExporterPath maps the tenant-provided path to a single file name inside the output's own directory.
+func FileExporterPath(output v1alpha1.Output) string {
+	fileName := strings.ReplaceAll(strings.TrimPrefix(path.Clean("/"+output.Spec.File.Path), "/"), "/", "_")
+	if fileName == "" {
+		fileName = defaultFileExporterFileName
+	}
+
+	return path.Join(FileExporterDirectory(output.NamespacedName()), fileName)
 }

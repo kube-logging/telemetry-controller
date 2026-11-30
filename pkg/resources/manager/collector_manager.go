@@ -16,10 +16,10 @@ package manager
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"maps"
 	"math"
-	"path/filepath"
 	"strings"
 
 	"emperror.dev/errors"
@@ -38,6 +38,7 @@ import (
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	otelcolconfgen "github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/exporter"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/extension"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/extension/storage"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/processor"
@@ -484,46 +485,42 @@ func appendAdditionalVolumesForTenantsFileStorage(otelCommonFields *otelv1beta1.
 func appendFileExporterVolume(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields, outputs []components.OutputWithSecretData) ([]corev1.VolumeMount, []string) {
 	var volumeMountsForInit []corev1.VolumeMount
 	var chmodCommands []string
-	processedMountPaths := make(map[string]bool)
 
 	for _, output := range outputs {
 		if output.Output.Spec.File == nil {
 			continue
 		}
 
-		mountPath := filepath.Dir(output.Output.Spec.File.Path)
-		if processedMountPaths[mountPath] {
-			continue
-		}
-
-		fileExporterVolumeName := fmt.Sprintf("file-exporter-%s", sanitizePathForVolumeName(mountPath))
-		if volumeExists(otelCommonFields.Volumes, fileExporterVolumeName) {
-			processedMountPaths[mountPath] = true
+		// Built from the output's namespace and name only, never from the tenant-provided path.
+		mountPath := exporter.FileExporterDirectory(output.Output.NamespacedName())
+		volumeName := fileExporterVolumeName(output.Output.NamespacedName())
+		if volumeExists(otelCommonFields.Volumes, volumeName) {
 			continue
 		}
 
 		volumeMount := corev1.VolumeMount{
-			Name:      fileExporterVolumeName,
+			Name:      volumeName,
 			MountPath: mountPath,
 		}
 		volumeMountsForInit = append(volumeMountsForInit, volumeMount)
-		chmodCommands = append(chmodCommands, fmt.Sprintf("chmod -R 777 %s", mountPath))
+		chmodCommands = append(chmodCommands, fmt.Sprintf("chmod 777 %s", mountPath))
 		otelCommonFields.VolumeMounts = append(otelCommonFields.VolumeMounts, volumeMount)
 		otelCommonFields.Volumes = append(otelCommonFields.Volumes, corev1.Volume{
-			Name: fileExporterVolumeName,
+			Name: volumeName,
 			HostPath: &corev1.HostPathVolumeSource{
 				Path: mountPath,
 				Type: new(corev1.HostPathDirectoryOrCreate),
 			},
 		})
-		processedMountPaths[mountPath] = true
 	}
 
 	return volumeMountsForInit, chmodCommands
 }
 
-func sanitizePathForVolumeName(path string) string {
-	return strings.ToLower(strings.ReplaceAll(strings.Trim(path, "/"), "/", "-"))
+// Hashed because namespace plus name can exceed the 63 character volume name limit.
+func fileExporterVolumeName(output v1alpha1.NamespacedName) string {
+	sum := sha256.Sum256([]byte(output.String()))
+	return fmt.Sprintf("file-exporter-%x", sum[:8])
 }
 
 func volumeExists(volumes []corev1.Volume, name string) bool {

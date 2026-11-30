@@ -15,11 +15,17 @@
 package manager
 
 import (
+	"strings"
 	"testing"
 
 	otelv1beta1 "github.com/open-telemetry/opentelemetry-operator/apis/v1beta1"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/exporter"
 )
 
 func TestSetOtelCommonFieldsDefaults(t *testing.T) {
@@ -202,5 +208,53 @@ func TestIsAxoflowDistribution(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expected, isAxoflowDistribution(tt.image))
 		})
+	}
+}
+
+func TestHandleVolumes_fileOutputStaysInItsOwnDirectory(t *testing.T) {
+	const namespace = "tenant-a"
+
+	fileOutput := func(name, path string) components.OutputWithSecretData {
+		return components.OutputWithSecretData{Output: v1alpha1.Output{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+			Spec:       v1alpha1.OutputSpec{File: &v1alpha1.File{Path: path}},
+		}}
+	}
+	outputs := []components.OutputWithSecretData{
+		fileOutput("host-dir", "/var/tmp/tc-probe/out.json"),
+		fileOutput("traversal", "../../../etc/cron.d/job"),
+		fileOutput("shell", "/tmp/x; touch /pwned; /out.json"),
+		fileOutput("same-dir", "/var/tmp/tc-probe/other.json"),
+	}
+
+	commonFields := &otelv1beta1.OpenTelemetryCommonFields{}
+	handleVolumes(commonFields, nil, outputs)
+
+	expectedDirs := make([]string, 0, len(outputs))
+	for _, output := range outputs {
+		expectedDirs = append(expectedDirs, exporter.FileExporterBaseDirectory+"/"+namespace+"/"+output.Output.Name)
+	}
+
+	hostPaths := make([]string, 0, len(commonFields.Volumes))
+	for _, volume := range commonFields.Volumes {
+		hostPaths = append(hostPaths, volume.HostPath.Path)
+	}
+	assert.ElementsMatch(t, expectedDirs, hostPaths, "each file output gets only its own host directory")
+
+	mountPaths := make([]string, 0, len(commonFields.VolumeMounts))
+	for _, mount := range commonFields.VolumeMounts {
+		mountPaths = append(mountPaths, mount.MountPath)
+	}
+	assert.ElementsMatch(t, expectedDirs, mountPaths)
+
+	if assert.Len(t, commonFields.InitContainers, 1) {
+		script := strings.Join(commonFields.InitContainers[0].Args, " ")
+		assert.NotContains(t, script, "-R", "permissions must not be changed recursively")
+		for _, tenantText := range []string{"tc-probe", "cron.d", "pwned", ";"} {
+			assert.NotContains(t, script, tenantText, "tenant-provided path must not reach the init container shell")
+		}
+		for _, dir := range expectedDirs {
+			assert.Contains(t, script, "chmod 777 "+dir)
+		}
 	}
 }
