@@ -83,12 +83,14 @@ type OutputAuth struct {
 }
 
 type BasicAuthConfig struct {
+	// SecretRef must point to a secret in the output's own namespace; namespace may be omitted.
 	SecretRef     *corev1.SecretReference `json:"secretRef,omitempty"`
 	UsernameField string                  `json:"usernameField,omitempty"`
 	PasswordField string                  `json:"passwordField,omitempty"`
 }
 
 type BearerAuthConfig struct {
+	// SecretRef must point to a secret in the output's own namespace; namespace may be omitted.
 	SecretRef  *corev1.SecretReference `json:"secretRef,omitempty"`
 	TokenField string                  `json:"tokenField,omitempty"`
 }
@@ -129,7 +131,8 @@ const (
 
 // File defines configuration for the file exporter.
 type File struct {
-	// Path of the file to write to. Path is relative to current directory.
+	// Path names the file to write. It is always placed in the output's own node directory,
+	// /var/lib/otelcol/file_exporter/<namespace>/<name>, with "/" in the path replaced by "_".
 	Path string `json:"path,omitempty"`
 
 	// Mode defines whether the exporter should append to the file.

@@ -61,6 +61,6 @@ spec:
     basicAuth:
       secretRef:
         name: elasticsearch-master-credentials
-        namespace: elasticsearch
+        namespace: tenant-es-demo
       usernameField: username
       passwordField: password

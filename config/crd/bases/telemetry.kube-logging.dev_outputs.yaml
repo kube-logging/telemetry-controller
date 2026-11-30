@@ -56,9 +56,8 @@ spec:
                       passwordField:
                         type: string
                       secretRef:
-                        description: |-
-                          SecretReference represents a Secret Reference. It has enough information to retrieve secret
-                          in any namespace
+                        description: SecretRef must point to a secret in the output's
+                          own namespace; namespace may be omitted.
                         properties:
                           name:
                             description: name is unique within a namespace to reference
@@ -76,9 +75,8 @@ spec:
                   bearerAuth:
                     properties:
                       secretRef:
-                        description: |-
-                          SecretReference represents a Secret Reference. It has enough information to retrieve secret
-                          in any namespace
+                        description: SecretRef must point to a secret in the output's
+                          own namespace; namespace may be omitted.
                         properties:
                           name:
                             description: name is unique within a namespace to reference
@@ -692,8 +690,9 @@ spec:
                         type: string
                     type: object
                   path:
-                    description: Path of the file to write to. Path is relative to
-                      current directory.
+                    description: |-
+                      Path names the file to write. It is always placed in the output's own node directory,
+                      /var/lib/otelcol/file_exporter/<namespace>/<name>, with "/" in the path replaced by "_".
                     type: string
                   rotation:
                     description: |-

@@ -16,6 +16,7 @@ package components
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -153,8 +154,13 @@ func QueryOutputSecretWithData(ctx context.Context, client client.Client, output
 	}
 
 	ref := matches[0]
+	// The controller reads secrets cluster-wide; a tenant must only reach the ones next to its output.
+	if ref.secretRef.Namespace != "" && ref.secretRef.Namespace != output.Namespace {
+		return nil, errors.Errorf("%s secretRef namespace %q must be the output's namespace %q",
+			ref.name, ref.secretRef.Namespace, output.Namespace)
+	}
 	namespacedName := types.NamespacedName{
-		Namespace: ref.secretRef.Namespace,
+		Namespace: output.Namespace,
 		Name:      ref.secretRef.Name,
 	}
 	secret := &corev1.Secret{}
@@ -164,6 +170,48 @@ func QueryOutputSecretWithData(ctx context.Context, client client.Client, output
 	}
 
 	return secret, nil
+}
+
+// EscapeExpansion makes the collector read tenant-provided text literally instead of resolving ${env:...} or ${file:...}.
+func EscapeExpansion(value string) string {
+	return strings.ReplaceAll(value, "$", "$$")
+}
+
+// EscapeExpansionInConfig returns a copy of a tenant-derived component config with every string value escaped.
+func EscapeExpansionInConfig(config any) (any, error) {
+	raw, err := json.Marshal(config)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to marshal config")
+	}
+
+	var generic any
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		return nil, errors.Wrap(err, "failed to unmarshal config")
+	}
+
+	return escapeExpansionInValue(generic), nil
+}
+
+// Map keys stay untouched: the collector neither expands nor unescapes them.
+func escapeExpansionInValue(value any) any {
+	switch v := value.(type) {
+	case string:
+		return EscapeExpansion(v)
+	case []any:
+		escaped := make([]any, len(v))
+		for i, item := range v {
+			escaped[i] = escapeExpansionInValue(item)
+		}
+		return escaped
+	case map[string]any:
+		escaped := make(map[string]any, len(v))
+		for key, item := range v {
+			escaped[key] = escapeExpansionInValue(item)
+		}
+		return escaped
+	default:
+		return value
+	}
 }
 
 func SortNamespacedNames(names []v1alpha1.NamespacedName) {

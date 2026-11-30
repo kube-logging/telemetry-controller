@@ -53,7 +53,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/default_output1": map[string]any{
-					"path": "/tmp/logs.json",
+					"path": FileExporterBaseDirectory + "/default/output1/tmp_logs.json",
 				},
 			},
 		},
@@ -79,7 +79,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/test-ns_output2": map[string]any{
-					"path":   "/var/log/telemetry.log",
+					"path":   FileExporterBaseDirectory + "/test-ns/output2/var_log_telemetry.log",
 					"append": true,
 				},
 			},
@@ -111,7 +111,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/default_output3": map[string]any{
-					"path": "/tmp/rotating.log",
+					"path": FileExporterBaseDirectory + "/default/output3/tmp_rotating.log",
 					"rotation": map[string]any{
 						"max_megabytes": float64(100),
 						"max_days":      float64(7),
@@ -144,7 +144,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/default_output4": map[string]any{
-					"path":        "/tmp/logs.proto",
+					"path":        FileExporterBaseDirectory + "/default/output4/tmp_logs.proto",
 					"format":      "proto",
 					"compression": "zstd",
 				},
@@ -172,7 +172,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/default_output5": map[string]any{
-					"path":           "/tmp/logs.json",
+					"path":           FileExporterBaseDirectory + "/default/output5/tmp_logs.json",
 					"flush_interval": "5s",
 				},
 			},
@@ -203,7 +203,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/default_output6": map[string]any{
-					"path": "/tmp/logs/*.json",
+					"path": FileExporterBaseDirectory + "/default/output6/tmp_logs_*.json",
 					"group_by": map[string]any{
 						"enabled":            true,
 						"resource_attribute": "service.name",
@@ -234,7 +234,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/default_output7": map[string]any{
-					"path":     "/tmp/logs.txt",
+					"path":     FileExporterBaseDirectory + "/default/output7/tmp_logs.txt",
 					"encoding": "json",
 				},
 			},
@@ -270,7 +270,7 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/prod_output-all": map[string]any{
-					"path":           "/var/log/telemetry/output.json",
+					"path":           FileExporterBaseDirectory + "/prod/output-all/var_log_telemetry_output.json",
 					"append":         true,
 					"format":         "json",
 					"compression":    "zstd",
@@ -319,10 +319,10 @@ func TestGenerateFileExporter(t *testing.T) {
 			},
 			expectedResult: map[string]any{
 				"file/ns1_output1": map[string]any{
-					"path": "/tmp/output1.json",
+					"path": FileExporterBaseDirectory + "/ns1/output1/tmp_output1.json",
 				},
 				"file/ns2_output2": map[string]any{
-					"path":   "/tmp/output2.log",
+					"path":   FileExporterBaseDirectory + "/ns2/output2/tmp_output2.log",
 					"append": true,
 				},
 			},
@@ -353,6 +353,35 @@ func TestGenerateFileExporter(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expectedResult, GenerateFileExporter(context.TODO(), tt.resourceRelations))
+		})
+	}
+}
+
+func TestFileExporterPath_confinedToOutputDirectory(t *testing.T) {
+	const outputDir = FileExporterBaseDirectory + "/tenant-a/out"
+
+	tests := []struct {
+		name     string
+		path     string
+		expected string
+	}{
+		{name: "absolute path keeps only a flattened file name", path: "/var/tmp/tc-probe/logs.json", expected: outputDir + "/var_tmp_tc-probe_logs.json"},
+		{name: "relative path", path: "logs.json", expected: outputDir + "/logs.json"},
+		{name: "parent traversal cannot leave the directory", path: "../../../etc/cron.d/job", expected: outputDir + "/etc_cron.d_job"},
+		{name: "embedded traversal cannot leave the directory", path: "/a/../../b/../../etc/passwd", expected: outputDir + "/etc_passwd"},
+		{name: "group_by wildcard survives", path: "/data/*/logs.json", expected: outputDir + "/data_*_logs.json"},
+		{name: "path naming no file falls back to a default name", path: "/..", expected: outputDir + "/" + defaultFileExporterFileName},
+		{name: "empty path falls back to a default name", path: "", expected: outputDir + "/" + defaultFileExporterFileName},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			output := v1alpha1.Output{
+				Name: "out", Namespace: "tenant-a",
+				Spec: v1alpha1.OutputSpec{File: &v1alpha1.File{Path: tt.path}},
+			}
+
+			assert.Equal(t, tt.expected, FileExporterPath(output))
 		})
 	}
 }

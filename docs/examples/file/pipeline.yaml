@@ -55,6 +55,7 @@ metadata:
   namespace: example-tenant-ns
 spec:
   file:
+    # Written on the node as /var/lib/otelcol/file_exporter/example-tenant-ns/file-test-output-1/file-exporter_logs.json
     path: "/file-exporter/logs.json"
     append: true
     format: "json"

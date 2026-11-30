@@ -39,7 +39,7 @@ type RoutingConnector struct {
 func (rc *RoutingConnector) populateRoutingConnectorTable(seenConditionsPipelineMap map[string][]string) {
 	for condition, pipelines := range seenConditionsPipelineMap {
 		tableItem := RoutingConnectorTableItem{
-			Condition: condition,
+			Condition: components.EscapeExpansion(condition),
 			Pipelines: pipelines,
 		}
 		rc.Table = append(rc.Table, tableItem)

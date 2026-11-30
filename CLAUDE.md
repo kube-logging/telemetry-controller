@@ -166,6 +166,11 @@ newObj.Spec.Field = value
 
 **Multi-tenancy**: Tenants define namespace selectors that create isolation boundaries. Subscriptions must be in a namespace matching the tenant's `subscriptionNamespaceSelectors` and can only access logs from namespaces matching `logSourceNamespaceSelectors`.
 
+**Untrusted tenant input**: `Output` and `Subscription` are written by tenant users and feed one shared collector, so nothing from their spec may reach beyond the tenant:
+- Strings going into the collector config (and secret values copied into the auth Secret) must pass through `components.EscapeExpansion` / `EscapeExpansionInConfig`, otherwise the collector expands `${env:...}` / `${file:...}`. New output-derived exporters belong in the `outputExporters` list in `generateExporters`.
+- Auth secrets are resolved only in the Output's own namespace (`QueryOutputSecretWithData`); auth extension references are set by the controller, never taken from the spec.
+- Volumes, mounts and init container commands are built from namespace and name only. File outputs write under `exporter.FileExporterBaseDirectory/<namespace>/<name>`.
+
 **Configuration Generation**: The reconciliation flow is:
 ```
 Collector CR → BuildConfigInputForCollector() → GetOtelColConfig() 

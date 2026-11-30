@@ -47,6 +47,8 @@ func GenerateOTLPHTTPExporters(ctx context.Context, resourceRelations components
 		if output.Output.Spec.OTLPHTTP != nil {
 			internalConfig := OTLPHTTPWrapper{}
 			internalConfig.mapToOTLPHTTPWrapper(output.Output.Spec.OTLPHTTP)
+			// An authenticator written by the tenant could name another output's credentials.
+			internalConfig.Auth = nil
 			tenant, err := resourceRelations.FindTenantForOutput(output.Output.NamespacedName())
 			if err != nil {
 				logger.Error(err, "failed to find tenant for output, skipping", "output", output.Output.NamespacedName().String())
