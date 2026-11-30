@@ -32,6 +32,7 @@ import (
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/connector"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/processor"
 )
 
 //go:embed otel_col_conf_test_fixtures/complex.yaml
@@ -823,4 +824,20 @@ func marshalToUniversalMap(t *testing.T, anyConfig otelv1beta1.AnyConfig) (Unive
 	}
 
 	return result, nil
+}
+
+func TestTransformFlattenLogs(t *testing.T) {
+	tenant := v1alpha1.Tenant{Spec: v1alpha1.TenantSpec{Transform: v1alpha1.Transform{Name: "parse", FlattenData: true}}}
+	tp := processor.GenerateTransformProcessorForTenant(tenant)
+
+	out, err := k8syaml.Marshal(tp)
+	assert.NoError(t, err)
+	assert.Contains(t, string(out), "flatten:\n  log: true\n")
+	assert.NotContains(t, string(out), "flatten_data")
+
+	cfg := otelv1beta1.Config{Processors: &otelv1beta1.AnyConfig{Object: map[string]any{"transform/parse": tp}}}
+	assert.Equal(t, map[string]string{"feature-gates": "transform.flatten.logs"}, assembleAdditionalArgs(&cfg))
+
+	cfg.Processors.Object["transform/parse"] = processor.GenerateTransformProcessorForTenant(v1alpha1.Tenant{})
+	assert.Empty(t, assembleAdditionalArgs(&cfg))
 }
