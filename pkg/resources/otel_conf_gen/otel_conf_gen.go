@@ -354,7 +354,6 @@ func assembleAdditionalArgs(otelConfig *otelv1beta1.Config) map[string]string {
 	const (
 		featureGatesKey      = "feature-gates"
 		transformProcessorID = "transform"
-		flattenDataKey       = "flatten_data"
 	)
 	const (
 		flattenLogsFeatureGateValue = "transform.flatten.logs"
@@ -365,7 +364,7 @@ func assembleAdditionalArgs(otelConfig *otelv1beta1.Config) map[string]string {
 	availableFeatureGates := map[string]enableConstraint{
 		flattenLogsFeatureGateValue: func() bool {
 			for processorName, processorConfig := range otelConfig.Processors.Object {
-				if strings.Contains(processorName, transformProcessorID) && processorConfig.(processor.TransformProcessor).FlattenData {
+				if strings.Contains(processorName, transformProcessorID) && processorConfig.(processor.TransformProcessor).Flatten != nil {
 					return true
 				}
 			}

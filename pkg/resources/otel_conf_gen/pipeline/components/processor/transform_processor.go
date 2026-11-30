@@ -32,20 +32,29 @@ type TransformProcessorStatement struct {
 
 type TransformProcessor struct {
 	ErrorMode        components.ErrorMode          `json:"error_mode,omitempty"`
-	FlattenData      bool                          `json:"flatten_data,omitempty"`
+	Flatten          *TransformFlatten             `json:"flatten,omitempty"`
 	TraceStatements  []TransformProcessorStatement `json:"trace_statements,omitempty"`
 	MetricStatements []TransformProcessorStatement `json:"metric_statements,omitempty"`
 	LogStatements    []TransformProcessorStatement `json:"log_statements,omitempty"`
 }
 
+// TransformFlatten replaces the former `flatten_data` option (removed in contrib v0.166.0).
+// `log: true` requires the `transform.flatten.logs` feature gate.
+type TransformFlatten struct {
+	Log bool `json:"log,omitempty"`
+}
+
 func GenerateTransformProcessorForTenant(tenant v1alpha1.Tenant) TransformProcessor {
-	return TransformProcessor{
+	tp := TransformProcessor{
 		ErrorMode:        components.ErrorMode(tenant.Spec.Transform.ErrorMode),
-		FlattenData:      tenant.Spec.Transform.FlattenData,
 		TraceStatements:  convertAPIStatements(tenant.Spec.Transform.TraceStatements),
 		MetricStatements: convertAPIStatements(tenant.Spec.Transform.MetricStatements),
 		LogStatements:    convertAPIStatements(tenant.Spec.Transform.LogStatements),
 	}
+	if tenant.Spec.Transform.FlattenData {
+		tp.Flatten = &TransformFlatten{Log: true}
+	}
+	return tp
 }
 
 func GenerateTransformProcessorForTenantPipeline(tenantName string, pipeline *otelv1beta1.Pipeline, tenants []v1alpha1.Tenant) {
