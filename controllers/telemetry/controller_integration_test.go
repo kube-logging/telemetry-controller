@@ -16,6 +16,7 @@ package telemetry
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -27,6 +28,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/extension"
+	"github.com/kube-logging/telemetry-controller/pkg/sdk/model/state"
 )
 
 var _ = Describe("Telemetry controller integration test", func() {
@@ -233,6 +236,129 @@ var _ = Describe("Telemetry controller integration test", func() {
 				err := k8sClient.Get(ctx, types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}, createdOtelCollector)
 				return err == nil
 			}, timeout, interval).Should(BeTrue())
+		})
+	})
+	When("A tenant user tries to reach beyond its own namespace", Ordered, ContinueOnFailure, func() {
+		const (
+			tenantNamespace    = "tenant-1-ctrl"
+			foreignSecretValue = "kube-system-secret-value"
+			ownSecretValue     = "tenant-own-secret-value"
+			expansion          = "http://sink.tenant-1-ctrl.svc:4318/${env:TC_BEARERAUTH_TENANT_2_ALL_OTLP_TEST_OUTPUT_2_TOKEN}/${file:/var/run/secrets/kubernetes.io/serviceaccount/token}"
+			hostDirectory      = "/var/tmp/tc-probe"
+			ownDirectory       = "/var/lib/otelcol/file_exporter/tenant-1-ctrl/host-directory"
+		)
+		collectorKey := types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}
+		authSecretKey := types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector-auth"}
+
+		subscribe := func(name string, outputs ...string) {
+			refs := make([]v1alpha1.NamespacedName, 0, len(outputs))
+			for _, output := range outputs {
+				refs = append(refs, v1alpha1.NamespacedName{Namespace: tenantNamespace, Name: output})
+			}
+			Expect(k8sClient.Create(ctx, &v1alpha1.Subscription{
+				Name: name, Namespace: tenantNamespace,
+				Spec: v1alpha1.SubscriptionSpec{Condition: "true", Outputs: refs},
+			})).Should(Succeed())
+		}
+		exporterConfig := func(g Gomega, name string) (any, *otelv1beta1.OpenTelemetryCollector) {
+			otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+			g.Expect(k8sClient.Get(ctx, collectorKey, otelCollector)).To(Succeed())
+			g.Expect(otelCollector.Spec.Config.Exporters.Object).To(HaveKey(name))
+			return otelCollector.Spec.Config.Exporters.Object[name], otelCollector
+		}
+
+		BeforeAll(func() {
+			Expect(k8sClient.Create(ctx, &v1.Secret{
+				Name: "creds", Namespace: tenantNamespace,
+				Data: map[string][]byte{"token": []byte(ownSecretValue)},
+			})).Should(Succeed())
+
+			outputs := []v1alpha1.Output{
+				{
+					Name: "expansion", Namespace: tenantNamespace,
+					Spec: v1alpha1.OutputSpec{
+						OTLPHTTP: &v1alpha1.OTLPHTTP{Endpoint: new(expansion)},
+						Authentication: &v1alpha1.OutputAuth{BearerAuth: &v1alpha1.BearerAuthConfig{
+							SecretRef: &v1.SecretReference{Name: "creds", Namespace: tenantNamespace},
+						}},
+					},
+				},
+				{
+					Name: "host-directory", Namespace: tenantNamespace,
+					Spec: v1alpha1.OutputSpec{File: &v1alpha1.File{Path: hostDirectory + "/out.json"}},
+				},
+			}
+			for _, output := range outputs {
+				Expect(k8sClient.Create(ctx, &output)).Should(Succeed())
+			}
+			subscribe("subscription-isolation", "expansion", "host-directory")
+		})
+
+		It("Keeps expansion syntax in an endpoint literal", func() {
+			Eventually(func(g Gomega) {
+				config, _ := exporterConfig(g, "otlp_http/tenant-1-ctrl_expansion")
+				g.Expect(config).To(HaveKeyWithValue("endpoint", strings.ReplaceAll(expansion, "$", "$$")))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Still delivers a secret from the output's own namespace", func() {
+			Eventually(func(g Gomega) {
+				authSecret := &v1.Secret{}
+				g.Expect(k8sClient.Get(ctx, authSecretKey, authSecret)).To(Succeed())
+				ownOutput := v1alpha1.NamespacedName{Namespace: tenantNamespace, Name: "expansion"}
+				g.Expect(authSecret.Data).To(HaveKeyWithValue(extension.BearerAuthSecretKey(ownOutput), []byte(ownSecretValue)))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Keeps a file output inside its own host directory", func() {
+			Eventually(func(g Gomega) {
+				config, otelCollector := exporterConfig(g, "file/tenant-1-ctrl_host-directory")
+				g.Expect(config).To(HaveKeyWithValue("path", HavePrefix(ownDirectory+"/")))
+
+				for _, volume := range otelCollector.Spec.Volumes {
+					if volume.HostPath != nil {
+						g.Expect(volume.HostPath.Path).NotTo(HavePrefix(hostDirectory))
+					}
+				}
+				g.Expect(otelCollector.Spec.InitContainers).To(HaveLen(1))
+				initScript := strings.Join(otelCollector.Spec.InitContainers[0].Args, " ")
+				g.Expect(initScript).To(ContainSubstring("chmod 777 " + ownDirectory))
+				g.Expect(initScript).NotTo(Or(ContainSubstring(hostDirectory), ContainSubstring("-R")))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Never hands out a secret from another namespace", func() {
+			Expect(k8sClient.Create(ctx, &v1.Secret{
+				Name: "foreign", Namespace: "kube-system",
+				Data: map[string][]byte{"token": []byte(foreignSecretValue)},
+			})).Should(Succeed())
+			Expect(k8sClient.Create(ctx, &v1alpha1.Output{
+				Name: "foreign-secret", Namespace: tenantNamespace,
+				Spec: v1alpha1.OutputSpec{
+					OTLPHTTP: &v1alpha1.OTLPHTTP{Endpoint: new("http://sink.tenant-1-ctrl.svc:4318")},
+					Authentication: &v1alpha1.OutputAuth{BearerAuth: &v1alpha1.BearerAuthConfig{
+						SecretRef: &v1.SecretReference{Name: "foreign", Namespace: "kube-system"},
+					}},
+				},
+			})).Should(Succeed())
+			subscribe("subscription-foreign-secret", "foreign-secret")
+
+			Eventually(func(g Gomega) {
+				output := &v1alpha1.Output{}
+				g.Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: tenantNamespace, Name: "foreign-secret"}, output)).To(Succeed())
+				g.Expect(output.Status.State).To(Equal(state.StateFailed))
+				g.Expect(output.Status.Problems).To(ContainElement(ContainSubstring("kube-system")))
+			}, timeout, interval).Should(Succeed())
+
+			Consistently(func(g Gomega) {
+				authSecret := &v1.Secret{}
+				g.Expect(k8sClient.Get(ctx, authSecretKey, authSecret)).To(Succeed())
+				g.Expect(authSecret.Data).NotTo(ContainElement([]byte(foreignSecretValue)))
+
+				otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+				g.Expect(k8sClient.Get(ctx, collectorKey, otelCollector)).To(Succeed())
+				g.Expect(otelCollector.Spec.Config.Exporters.Object).NotTo(HaveKey("otlp_http/tenant-1-ctrl_foreign-secret"))
+			}, 3*time.Second, interval).Should(Succeed())
 		})
 	})
 })
