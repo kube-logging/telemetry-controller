@@ -83,12 +83,14 @@ type OutputAuth struct {
 }
 
 type BasicAuthConfig struct {
+	// SecretRef must point to a secret in the output's own namespace; namespace may be omitted.
 	SecretRef     *corev1.SecretReference `json:"secretRef,omitempty"`
 	UsernameField string                  `json:"usernameField,omitempty"`
 	PasswordField string                  `json:"passwordField,omitempty"`
 }
 
 type BearerAuthConfig struct {
+	// SecretRef must point to a secret in the output's own namespace; namespace may be omitted.
 	SecretRef  *corev1.SecretReference `json:"secretRef,omitempty"`
 	TokenField string                  `json:"tokenField,omitempty"`
 }

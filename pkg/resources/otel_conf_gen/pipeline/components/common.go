@@ -153,8 +153,13 @@ func QueryOutputSecretWithData(ctx context.Context, client client.Client, output
 	}
 
 	ref := matches[0]
+	// The controller reads secrets cluster-wide; a tenant must only reach the ones next to its output.
+	if ref.secretRef.Namespace != "" && ref.secretRef.Namespace != output.Namespace {
+		return nil, errors.Errorf("%s secretRef namespace %q must be the output's namespace %q",
+			ref.name, ref.secretRef.Namespace, output.Namespace)
+	}
 	namespacedName := types.NamespacedName{
-		Namespace: ref.secretRef.Namespace,
+		Namespace: output.Namespace,
 		Name:      ref.secretRef.Name,
 	}
 	secret := &corev1.Secret{}
