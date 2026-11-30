@@ -570,3 +570,52 @@ func TestGenerateOTLPGRPCExporters(t *testing.T) {
 		})
 	}
 }
+
+func TestOTLPExporters_authenticatorOnlyComesFromOutputAuthentication(t *testing.T) {
+	const victimAuthenticator = "bearertokenauth/tenant-b_out"
+
+	tests := []struct {
+		name           string
+		authentication *v1alpha1.OutputAuth
+		expectedAuth   any
+	}{
+		{
+			name:         "tenant cannot name another output's authenticator",
+			expectedAuth: nil,
+		},
+		{
+			name:           "own authentication replaces a tenant-written authenticator",
+			authentication: &v1alpha1.OutputAuth{BearerAuth: &v1alpha1.BearerAuthConfig{}},
+			expectedAuth:   map[string]any{"authenticator": "bearertokenauth/tenant-a_out"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tenantWritten := &v1alpha1.Authentication{AuthenticatorID: new(victimAuthenticator)}
+			relations := func(spec v1alpha1.OutputSpec) components.ResourceRelations {
+				output := v1alpha1.Output{Name: "out", Namespace: "tenant-a", Spec: spec}
+				subscription := v1alpha1.NamespacedName{Namespace: "tenant-a", Name: "sub"}
+				return components.ResourceRelations{
+					Tenants:               []v1alpha1.Tenant{{Name: "tenant-a"}},
+					OutputsWithSecretData: []components.OutputWithSecretData{{Output: output}},
+					TenantSubscriptionMap: map[string][]v1alpha1.NamespacedName{"tenant-a": {subscription}},
+					SubscriptionOutputMap: map[v1alpha1.NamespacedName][]v1alpha1.NamespacedName{subscription: {output.NamespacedName()}},
+				}
+			}
+
+			grpc := GenerateOTLPGRPCExporters(context.TODO(), relations(v1alpha1.OutputSpec{
+				OTLPGRPC:       &v1alpha1.OTLPGRPC{Endpoint: new("sink:4317"), Auth: tenantWritten},
+				Authentication: tt.authentication,
+			}))
+			http := GenerateOTLPHTTPExporters(context.TODO(), relations(v1alpha1.OutputSpec{
+				OTLPHTTP:       &v1alpha1.OTLPHTTP{Endpoint: new("http://sink:4318"), Auth: tenantWritten},
+				Authentication: tt.authentication,
+			}))
+
+			assert.Equal(t, tt.expectedAuth, grpc["otlp_grpc/tenant-a_out"].(map[string]any)["auth"])
+			assert.Equal(t, tt.expectedAuth, http["otlp_http/tenant-a_out"].(map[string]any)["auth"])
+			assert.Equal(t, victimAuthenticator, *tenantWritten.AuthenticatorID, "the output object must not be mutated")
+		})
+	}
+}
