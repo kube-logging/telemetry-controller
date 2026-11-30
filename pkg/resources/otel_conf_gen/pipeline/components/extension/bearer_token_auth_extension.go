@@ -56,7 +56,7 @@ func BearerAuthSecretData(output components.OutputWithSecretData) map[string][]b
 
 	data := make(map[string][]byte)
 	if t, ok := output.Secret.Data[effectiveTokenField]; ok {
-		data[BearerAuthSecretKey(output.Output.NamespacedName())] = t
+		data[BearerAuthSecretKey(output.Output.NamespacedName())] = literalSecretValue(t)
 	}
 
 	return data

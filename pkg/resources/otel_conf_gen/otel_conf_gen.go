@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	otelv1beta1 "github.com/open-telemetry/opentelemetry-operator/apis/v1beta1"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline"
@@ -76,17 +77,40 @@ func (cfgInput *OtelColConfigInput) generateExporters(ctx context.Context) map[s
 	}
 
 	maps.Copy(exporters, exporter.GenerateMetricsExporters())
-	maps.Copy(exporters, exporter.GenerateOTLPGRPCExporters(ctx, cfgInput.ResourceRelations))
-	maps.Copy(exporters, exporter.GenerateOTLPHTTPExporters(ctx, cfgInput.ResourceRelations))
-	maps.Copy(exporters, exporter.GenerateFluentforwardExporters(ctx, cfgInput.ResourceRelations, cfgInput.IsAxoflowDistribution))
-	maps.Copy(exporters, exporter.GenerateFileExporter(ctx, cfgInput.ResourceRelations))
-	maps.Copy(exporters, exporter.GenerateElasticsearchExporters(ctx, cfgInput.ResourceRelations))
-	maps.Copy(exporters, exporter.GenerateAWSS3Exporters(ctx, cfgInput.ResourceRelations))
+
+	outputExporters := []map[string]any{
+		exporter.GenerateOTLPGRPCExporters(ctx, cfgInput.ResourceRelations),
+		exporter.GenerateOTLPHTTPExporters(ctx, cfgInput.ResourceRelations),
+		exporter.GenerateFluentforwardExporters(ctx, cfgInput.ResourceRelations, cfgInput.IsAxoflowDistribution),
+		exporter.GenerateFileExporter(ctx, cfgInput.ResourceRelations),
+		exporter.GenerateElasticsearchExporters(ctx, cfgInput.ResourceRelations),
+		exporter.GenerateAWSS3Exporters(ctx, cfgInput.ResourceRelations),
+	}
+	for _, generated := range outputExporters {
+		maps.Copy(exporters, escapeTenantConfigs(ctx, generated))
+	}
 
 	return exporters
 }
 
-func (cfgInput *OtelColConfigInput) generateProcessors() map[string]any {
+// escapeTenantConfigs drops a config it cannot escape, so tenant-provided text never reaches the collector unescaped.
+func escapeTenantConfigs(ctx context.Context, configs map[string]any) map[string]any {
+	logger := log.FromContext(ctx)
+
+	escaped := make(map[string]any, len(configs))
+	for name, config := range configs {
+		escapedConfig, err := components.EscapeExpansionInConfig(config)
+		if err != nil {
+			logger.Error(err, "failed to escape tenant-provided config, skipping", "component", name)
+			continue
+		}
+		escaped[name] = escapedConfig
+	}
+
+	return escaped
+}
+
+func (cfgInput *OtelColConfigInput) generateProcessors(ctx context.Context) map[string]any {
 	processors := make(map[string]any)
 	processors["k8s_attributes"] = processor.GenerateDefaultKubernetesProcessor()
 	processors["memory_limiter"] = processor.GenerateProcessorMemoryLimiter(cfgInput.MemoryLimiter)
@@ -106,14 +130,16 @@ func (cfgInput *OtelColConfigInput) generateProcessors() map[string]any {
 		processors[fmt.Sprintf("attributes/subscription_%s", subscription.Name)] = processor.GenerateSubscriptionAttributeProcessor(subscription.Name)
 	}
 
+	batchProcessors := make(map[string]any)
 	for _, output := range cfgInput.OutputsWithSecretData {
 		processors[fmt.Sprintf("attributes/exporter_name_%s", output.Output.Name)] = processor.GenerateOutputExporterNameProcessor(components.GetExporterNameForOutput(output.Output))
 
 		// Add a batch processor if the output has one
 		if output.Output.Spec.Batch != nil {
-			processors[fmt.Sprintf("batch/%s", output.Output.Name)] = processor.GenerateBatchProcessorForOutput(*output.Output.Spec.Batch)
+			batchProcessors[fmt.Sprintf("batch/%s", output.Output.Name)] = processor.GenerateBatchProcessorForOutput(*output.Output.Spec.Batch)
 		}
 	}
+	maps.Copy(processors, escapeTenantConfigs(ctx, batchProcessors))
 
 	return processors
 }
@@ -316,7 +342,7 @@ func (cfgInput *OtelColConfigInput) generateTelemetry() map[string]any {
 
 func (cfgInput *OtelColConfigInput) AssembleConfig(ctx context.Context) (otelv1beta1.Config, map[string]string) {
 	exporters := cfgInput.generateExporters(ctx)
-	processors := cfgInput.generateProcessors()
+	processors := cfgInput.generateProcessors(ctx)
 	extensions, extensionNames := cfgInput.generateExtensions()
 	receivers := cfgInput.generateReceivers()
 	connectors := cfgInput.generateConnectors()

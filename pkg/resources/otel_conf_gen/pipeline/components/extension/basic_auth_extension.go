@@ -93,11 +93,16 @@ func BasicAuthSecretData(output components.OutputWithSecretData) map[string][]by
 	data := make(map[string][]byte)
 	userKey, passKey := BasicAuthSecretKeys(output.Output.NamespacedName())
 	if u, ok := output.Secret.Data[effectiveUsernameField]; ok {
-		data[userKey] = u
+		data[userKey] = literalSecretValue(u)
 	}
 	if p, ok := output.Secret.Data[effectivePasswordField]; ok {
-		data[passKey] = p
+		data[passKey] = literalSecretValue(p)
 	}
 
 	return data
+}
+
+// The collector expands the env var's content again, so a secret value must be escaped like any other tenant text.
+func literalSecretValue(value []byte) []byte {
+	return []byte(components.EscapeExpansion(string(value)))
 }
