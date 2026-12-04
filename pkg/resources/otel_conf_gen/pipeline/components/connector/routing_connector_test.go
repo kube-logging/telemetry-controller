@@ -47,15 +47,67 @@ func TestRoutingConnectorErrorMode(t *testing.T) {
 	}
 }
 
-func TestTenantRoutingTableOrder(t *testing.T) {
-	type subscription struct{ namespace, name, condition string }
+type testSubscription struct{ namespace, name, condition string }
+
+// tenantRoutingTable returns the routing table of tenant "t" for the given subscriptions.
+func tenantRoutingTable(routeConfig v1alpha1.RouteConfig, testSubscriptions []testSubscription) []RoutingConnectorTableItem {
+	var refs []v1alpha1.NamespacedName
+	subscriptions := map[v1alpha1.NamespacedName]v1alpha1.Subscription{}
+	for _, s := range testSubscriptions {
+		ref := v1alpha1.NamespacedName{Namespace: s.namespace, Name: s.name}
+		refs = append(refs, ref)
+		subscriptions[ref] = v1alpha1.Subscription{
+			Namespace: s.namespace,
+			Name:      s.name,
+			Spec:      v1alpha1.SubscriptionSpec{Condition: s.condition},
+		}
+	}
+
+	return GenerateRoutingConnectorForTenantsSubscriptions("t", routeConfig, refs, subscriptions).Table
+}
+
+func TestTenantRoutingTableActions(t *testing.T) {
+	threeConditions := []testSubscription{{"ns", "a", "1"}, {"ns", "b", "2"}, {"ns", "c", "3"}}
 
 	tests := map[string]struct {
-		subscriptions []subscription
+		routeConfig   v1alpha1.RouteConfig
+		subscriptions []testSubscription
+		want          []RoutingAction
+	}{
+		"every entry before the last copies, so each matching subscription gets the record": {
+			subscriptions: threeConditions,
+			want:          []RoutingAction{RoutingActionCopy, RoutingActionCopy, ""},
+		},
+		"one entry moves, as it did before": {
+			subscriptions: []testSubscription{{"ns", "a", "true"}, {"ns", "b", "true"}},
+			want:          []RoutingAction{""},
+		},
+		"with default pipelines every entry moves, so the default pipelines get only the unmatched records": {
+			routeConfig:   v1alpha1.RouteConfig{DefaultPipelines: []string{"logs/tenant_t_subscription_ns_a"}},
+			subscriptions: threeConditions,
+			want:          []RoutingAction{"", "", ""},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			var got []RoutingAction
+			for _, entry := range tenantRoutingTable(tt.routeConfig, tt.subscriptions) {
+				got = append(got, entry.Action)
+			}
+
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestTenantRoutingTableOrder(t *testing.T) {
+	tests := map[string]struct {
+		subscriptions []testSubscription
 		want          []RoutingConnectorTableItem
 	}{
 		"entries follow the subscriptions sorted by namespace and name": {
-			subscriptions: []subscription{
+			subscriptions: []testSubscription{
 				{"ns-b", "a", "1"}, {"ns-a", "c", "2"}, {"ns-a", "b", "3"}, {"ns-a", "a", "4"}, {"ns-b", "b", "0"},
 			},
 			want: []RoutingConnectorTableItem{
@@ -67,7 +119,7 @@ func TestTenantRoutingTableOrder(t *testing.T) {
 			},
 		},
 		"a namespace comes before a longer namespace that starts with it": {
-			subscriptions: []subscription{
+			subscriptions: []testSubscription{
 				{"team-a", "a", "1"}, {"team", "z", "2"},
 			},
 			want: []RoutingConnectorTableItem{
@@ -76,7 +128,7 @@ func TestTenantRoutingTableOrder(t *testing.T) {
 			},
 		},
 		"subscriptions with one condition share the entry of the first of them": {
-			subscriptions: []subscription{
+			subscriptions: []testSubscription{
 				{"ns-a", "a", "shared"}, {"ns-a", "b", "other"}, {"ns-a", "c", "shared"},
 			},
 			want: []RoutingConnectorTableItem{
@@ -88,21 +140,12 @@ func TestTenantRoutingTableOrder(t *testing.T) {
 
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			var refs []v1alpha1.NamespacedName
-			subscriptions := map[v1alpha1.NamespacedName]v1alpha1.Subscription{}
-			for _, s := range tt.subscriptions {
-				ref := v1alpha1.NamespacedName{Namespace: s.namespace, Name: s.name}
-				refs = append(refs, ref)
-				subscriptions[ref] = v1alpha1.Subscription{
-					Namespace: s.namespace,
-					Name:      s.name,
-					Spec:      v1alpha1.SubscriptionSpec{Condition: s.condition},
-				}
+			table := tenantRoutingTable(v1alpha1.RouteConfig{}, tt.subscriptions)
+			for i := range table {
+				table[i].Action = ""
 			}
 
-			rc := GenerateRoutingConnectorForTenantsSubscriptions("t", v1alpha1.RouteConfig{}, refs, subscriptions)
-
-			assert.Equal(t, tt.want, rc.Table)
+			assert.Equal(t, tt.want, table)
 		})
 	}
 }

@@ -66,6 +66,8 @@ type Transform struct {
 type RouteConfig struct {
 	// DefaultPipelines contains the list of pipelines to use when a more specific record can't be
 	// found in the routing table.
+	// When it is set, a record goes only to the first Subscription whose condition matches,
+	// in the order of the Subscriptions' namespace and name.
 	// Optional.
 	DefaultPipelines []string `json:"defaultPipelines,omitempty"` // TODO: Provide users with a guide to determine generated pipeline names
 

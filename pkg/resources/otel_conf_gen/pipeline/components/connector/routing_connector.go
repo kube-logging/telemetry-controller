@@ -24,9 +24,15 @@ import (
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
 )
 
+type RoutingAction string
+
+// RoutingActionCopy leaves a matched record in place for the entries that follow. An entry without an action moves the record.
+const RoutingActionCopy RoutingAction = "copy"
+
 type RoutingConnectorTableItem struct {
-	Condition string   `json:"condition,omitempty"`
-	Pipelines []string `json:"pipelines,omitempty"`
+	Condition string        `json:"condition,omitempty"`
+	Action    RoutingAction `json:"action,omitempty"`
+	Pipelines []string      `json:"pipelines,omitempty"`
 }
 
 type RoutingConnector struct {
@@ -53,7 +59,7 @@ func newRoutingConnector(name string, tenantRouteConfig v1alpha1.RouteConfig) Ro
 func GenerateRoutingConnectorForTenantsSubscriptions(tenantName string, tenantRouteConfig v1alpha1.RouteConfig, subscriptionNames []v1alpha1.NamespacedName, subscriptions map[v1alpha1.NamespacedName]v1alpha1.Subscription) RoutingConnector {
 	rc := newRoutingConnector(fmt.Sprintf("routing/tenant_%s_subscriptions", tenantName), tenantRouteConfig)
 	components.SortNamespacedNames(subscriptionNames)
-	// The collector gives a record to the first entry that matches, so the entry order must not change between reconciles.
+	// The table must have the same order on every reconcile: the order is part of the config, and an entry that moves a record hides it from the entries after it.
 	entryByCondition := make(map[string]int)
 	for _, subscriptionRef := range subscriptionNames {
 		subscription, ok := subscriptions[subscriptionRef]
@@ -68,6 +74,13 @@ func GenerateRoutingConnectorForTenantsSubscriptions(tenantName string, tenantRo
 			rc.Table = append(rc.Table, RoutingConnectorTableItem{Condition: components.EscapeExpansion(subscription.Spec.Condition)})
 		}
 		rc.Table[entry].Pipelines = append(rc.Table[entry].Pipelines, fmt.Sprintf("logs/tenant_%s_subscription_%s_%s", tenantName, subscription.Namespace, subscription.Name))
+	}
+
+	// Every entry but the last copies, so each matching entry gets the record. A copied record also goes to the default pipelines, so with default pipelines every entry moves.
+	if len(rc.DefaultPipelines) == 0 {
+		for entry := range len(rc.Table) - 1 {
+			rc.Table[entry].Action = RoutingActionCopy
+		}
 	}
 
 	return rc

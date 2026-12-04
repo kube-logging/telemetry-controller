@@ -27,6 +27,8 @@ type SubscriptionSpec struct {
 	// +kubebuilder:validation:Required
 
 	// The condition which must be satisfied in order to forward telemetry to the outputs.
+	// Every Subscription of a tenant whose condition matches a record gets that record,
+	// unless the Tenant sets routeConfig.defaultPipelines.
 	Condition string `json:"condition"`
 
 	// +kubebuilder:validation:Required
