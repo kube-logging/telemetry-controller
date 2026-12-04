@@ -553,8 +553,8 @@ func TestGenerateOTLPGRPCExporters(t *testing.T) {
 					"retry_on_failure": map[string]any{
 						"enabled":              true,
 						"initial_interval":     "5s",
-						"randomization_factor": "0.1",
-						"multiplier":           "2.0",
+						"randomization_factor": 0.1,
+						"multiplier":           2.0,
 						"max_interval":         "10s",
 						"max_elapsed_time":     "1m0s",
 					},
