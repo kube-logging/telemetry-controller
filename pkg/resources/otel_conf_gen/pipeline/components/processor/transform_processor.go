@@ -57,10 +57,15 @@ func GenerateTransformProcessorForTenant(tenant v1alpha1.Tenant) TransformProces
 	return tp
 }
 
+// TenantTransformProcessorID carries the tenant name because transform names repeat across tenants.
+func TenantTransformProcessorID(tenant v1alpha1.Tenant) string {
+	return fmt.Sprintf("transform/%s_%s", tenant.Name, tenant.Spec.Transform.Name)
+}
+
 func GenerateTransformProcessorForTenantPipeline(tenantName string, pipeline *otelv1beta1.Pipeline, tenants []v1alpha1.Tenant) {
 	for _, tenant := range tenants {
 		if tenant.Name == tenantName && tenant.Spec.Transform.Name != "" {
-			pipeline.Processors = append(pipeline.Processors, fmt.Sprintf("transform/%s", tenant.Spec.Transform.Name))
+			pipeline.Processors = append(pipeline.Processors, TenantTransformProcessorID(tenant))
 		}
 	}
 }

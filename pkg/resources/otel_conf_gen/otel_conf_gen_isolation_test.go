@@ -71,3 +71,23 @@ func TestOutputsWithTheSameNameInTwoNamespacesStayApart(t *testing.T) {
 			"%s must label records with its own exporter", tenant)
 	}
 }
+
+func TestTenantsWithTheSameTransformNameRunTheirOwnStatements(t *testing.T) {
+	cfgInput := inputWithOneOutputPerTenant(map[string]v1alpha1.OutputSpec{
+		"tenant-a": {OTLPGRPC: &v1alpha1.OTLPGRPC{}},
+		"tenant-b": {OTLPGRPC: &v1alpha1.OTLPGRPC{}},
+	})
+	for i, tenant := range cfgInput.Tenants {
+		cfgInput.Tenants[i].Spec.Transform = v1alpha1.Transform{
+			Name:          "parse",
+			LogStatements: []v1alpha1.TransformStatement{{Statements: []string{`set(log.attributes["owner"], "` + tenant.Name + `")`}}},
+		}
+	}
+
+	otelConfig, _ := cfgInput.AssembleConfig(t.Context())
+
+	for _, tenant := range cfgInput.Tenants {
+		assert.Equalf(t, processor.GenerateTransformProcessorForTenant(tenant), tenantPipelineProcessors(t, otelConfig, tenant.Name)["transform"],
+			"%s must run its own statements", tenant.Name)
+	}
+}

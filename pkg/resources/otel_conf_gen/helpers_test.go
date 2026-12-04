@@ -67,7 +67,19 @@ func inputWithOneOutputPerTenant(outputSpecByTenant map[string]v1alpha1.OutputSp
 func outputPipelineProcessors(t *testing.T, otelConfig otelv1beta1.Config, tenant string) map[string]any {
 	t.Helper()
 
-	pipelineName := strings.Join([]string{"logs/output", tenant, testSubscriptionName, tenant, testOutputName}, "_")
+	return pipelineProcessors(t, otelConfig, strings.Join([]string{"logs/output", tenant, testSubscriptionName, tenant, testOutputName}, "_"))
+}
+
+// tenantPipelineProcessors returns the processor configs of the tenant's root pipeline, keyed by component type.
+func tenantPipelineProcessors(t *testing.T, otelConfig otelv1beta1.Config, tenant string) map[string]any {
+	t.Helper()
+
+	return pipelineProcessors(t, otelConfig, "logs/tenant_"+tenant)
+}
+
+func pipelineProcessors(t *testing.T, otelConfig otelv1beta1.Config, pipelineName string) map[string]any {
+	t.Helper()
+
 	require.Contains(t, otelConfig.Service.Pipelines, pipelineName)
 
 	byType := map[string]any{}

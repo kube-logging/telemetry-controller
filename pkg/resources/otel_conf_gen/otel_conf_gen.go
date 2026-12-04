@@ -122,7 +122,7 @@ func (cfgInput *OtelColConfigInput) generateProcessors(ctx context.Context) map[
 
 		// Add a transform processor if the tenant has one
 		if tenant.Spec.Transform.Name != "" {
-			processors[fmt.Sprintf("transform/%s", tenant.Spec.Transform.Name)] = processor.GenerateTransformProcessorForTenant(tenant)
+			processors[processor.TenantTransformProcessorID(tenant)] = processor.GenerateTransformProcessorForTenant(tenant)
 		}
 	}
 
