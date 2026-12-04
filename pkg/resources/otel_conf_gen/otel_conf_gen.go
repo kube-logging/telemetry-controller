@@ -380,18 +380,16 @@ func (cfgInput *OtelColConfigInput) AssembleConfig(ctx context.Context) (otelv1b
 const FeatureGatesArg = "feature-gates"
 
 func assembleAdditionalArgs(otelConfig *otelv1beta1.Config) map[string]string {
-	const (
-		transformProcessorID   = "transform"
-		flattenLogsFeatureGate = "transform.flatten.logs"
-	)
+	const flattenLogsFeatureGate = "transform.flatten.logs"
 
 	// Tenant metrics and user conditions rely on k8s.pod.labels.<key> and container.image.tag, which the collector no longer emits by default.
 	featureGates := []string{
 		"-processor.k8sattributes.DontEmitV0K8sConventions",
 		"-processor.k8sattributes.EmitV1K8sConventions",
 	}
-	for processorName, processorConfig := range otelConfig.Processors.Object {
-		if strings.Contains(processorName, transformProcessorID) && processorConfig.(processor.TransformProcessor).Flatten != nil {
+	// Selecting by type: other processor names carry tenant-chosen Output and Subscription names.
+	for _, processorConfig := range otelConfig.Processors.Object {
+		if transform, ok := processorConfig.(processor.TransformProcessor); ok && transform.Flatten != nil {
 			featureGates = append(featureGates, flattenLogsFeatureGate)
 			break
 		}

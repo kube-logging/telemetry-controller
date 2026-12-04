@@ -844,6 +844,14 @@ func TestTransformFlattenLogs(t *testing.T) {
 	assert.NotContains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")
 }
 
+func TestFlattenGateIgnoresOtherProcessorsNamedTransform(t *testing.T) {
+	cfg := otelv1beta1.Config{Processors: &otelv1beta1.AnyConfig{Object: map[string]any{
+		"attributes/exporter_name_transform": processor.GenerateOutputExporterNameProcessor("otlp_grpc/default_transform"),
+	}}}
+
+	assert.NotContains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")
+}
+
 func generatedFeatureGates(cfg *otelv1beta1.Config) []string {
 	return strings.Split(assembleAdditionalArgs(cfg)[FeatureGatesArg], ",")
 }
