@@ -24,7 +24,7 @@ import (
 )
 
 type TransformProcessorStatement struct {
-	Context    string               `json:"context"`
+	Context    string               `json:"context,omitempty"`
 	Conditions []string             `json:"conditions"`
 	Statements []string             `json:"statements"`
 	ErrorMde   components.ErrorMode `json:"error_mode,omitempty"`

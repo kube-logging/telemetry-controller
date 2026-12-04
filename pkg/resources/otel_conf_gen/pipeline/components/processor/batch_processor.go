@@ -27,7 +27,9 @@ func OutputBatchProcessorID(output v1alpha1.NamespacedName) string {
 
 func GenerateBatchProcessorForOutput(batch v1alpha1.Batch) map[string]any {
 	batchResult := make(map[string]any)
-	batchResult["timeout"] = batch.Timeout
+	if batch.Timeout != "" {
+		batchResult["timeout"] = batch.Timeout
+	}
 	if batch.SendBatchSize != 0 {
 		batchResult["send_batch_size"] = batch.SendBatchSize
 	}
