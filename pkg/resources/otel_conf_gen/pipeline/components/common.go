@@ -15,6 +15,7 @@
 package components
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -214,8 +215,9 @@ func escapeExpansionInValue(value any) any {
 	}
 }
 
+// SortNamespacedNames orders by namespace, then by name.
 func SortNamespacedNames(names []v1alpha1.NamespacedName) {
 	slices.SortFunc(names, func(a, b v1alpha1.NamespacedName) int {
-		return strings.Compare(a.String(), b.String())
+		return cmp.Or(strings.Compare(a.Namespace, b.Namespace), strings.Compare(a.Name, b.Name))
 	})
 }

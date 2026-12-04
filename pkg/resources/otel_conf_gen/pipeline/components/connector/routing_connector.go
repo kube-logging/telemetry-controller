@@ -36,16 +36,6 @@ type RoutingConnector struct {
 	Table            []RoutingConnectorTableItem `json:"table"`
 }
 
-func (rc *RoutingConnector) populateRoutingConnectorTable(seenConditionsPipelineMap map[string][]string) {
-	for condition, pipelines := range seenConditionsPipelineMap {
-		tableItem := RoutingConnectorTableItem{
-			Condition: components.EscapeExpansion(condition),
-			Pipelines: pipelines,
-		}
-		rc.Table = append(rc.Table, tableItem)
-	}
-}
-
 func newRoutingConnector(name string, tenantRouteConfig v1alpha1.RouteConfig) RoutingConnector {
 	// The collector's own default is now ignore; the Tenant API documents propagate.
 	errorMode := components.ErrorModePropagate
@@ -63,19 +53,22 @@ func newRoutingConnector(name string, tenantRouteConfig v1alpha1.RouteConfig) Ro
 func GenerateRoutingConnectorForTenantsSubscriptions(tenantName string, tenantRouteConfig v1alpha1.RouteConfig, subscriptionNames []v1alpha1.NamespacedName, subscriptions map[v1alpha1.NamespacedName]v1alpha1.Subscription) RoutingConnector {
 	rc := newRoutingConnector(fmt.Sprintf("routing/tenant_%s_subscriptions", tenantName), tenantRouteConfig)
 	components.SortNamespacedNames(subscriptionNames)
-	seenConditionsPipelineMap := make(map[string][]string)
+	// The collector gives a record to the first entry that matches, so the entry order must not change between reconciles.
+	entryByCondition := make(map[string]int)
 	for _, subscriptionRef := range subscriptionNames {
 		subscription, ok := subscriptions[subscriptionRef]
-		if ok {
-			pipelineName := fmt.Sprintf("logs/tenant_%s_subscription_%s_%s", tenantName, subscription.Namespace, subscription.Name)
-			if _, ok := seenConditionsPipelineMap[subscription.Spec.Condition]; !ok {
-				seenConditionsPipelineMap[subscription.Spec.Condition] = []string{pipelineName}
-			} else {
-				seenConditionsPipelineMap[subscription.Spec.Condition] = append(seenConditionsPipelineMap[subscription.Spec.Condition], pipelineName)
-			}
+		if !ok {
+			continue
 		}
+
+		entry, seen := entryByCondition[subscription.Spec.Condition]
+		if !seen {
+			entry = len(rc.Table)
+			entryByCondition[subscription.Spec.Condition] = entry
+			rc.Table = append(rc.Table, RoutingConnectorTableItem{Condition: components.EscapeExpansion(subscription.Spec.Condition)})
+		}
+		rc.Table[entry].Pipelines = append(rc.Table[entry].Pipelines, fmt.Sprintf("logs/tenant_%s_subscription_%s_%s", tenantName, subscription.Namespace, subscription.Name))
 	}
-	rc.populateRoutingConnectorTable(seenConditionsPipelineMap)
 
 	return rc
 }
