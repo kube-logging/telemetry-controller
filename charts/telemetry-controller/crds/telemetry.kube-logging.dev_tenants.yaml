@@ -135,6 +135,8 @@ spec:
                     description: |-
                       DefaultPipelines contains the list of pipelines to use when a more specific record can't be
                       found in the routing table.
+                      When it is set, a record goes only to the first Subscription whose condition matches,
+                      in the order of the Subscriptions' namespace and name.
                       Optional.
                     items:
                       type: string
