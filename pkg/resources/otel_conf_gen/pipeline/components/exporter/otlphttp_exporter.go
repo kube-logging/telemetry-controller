@@ -26,9 +26,34 @@ import (
 )
 
 type OTLPHTTPWrapper struct {
-	QueueConfig               *queueWrapper   `json:"sending_queue,omitempty"`
-	RetryConfig               *backOffWrapper `json:"retry_on_failure,omitempty"`
+	QueueConfig               *queueWrapper         `json:"sending_queue,omitempty"`
+	RetryConfig               *backOffWrapper       `json:"retry_on_failure,omitempty"`
+	Keepalive                 *httpKeepaliveWrapper `json:"keepalive,omitempty"`
 	v1alpha1.HTTPClientConfig `json:",inline"`
+}
+
+type httpKeepaliveWrapper struct {
+	Enabled             *bool   `json:"enabled,omitempty"`
+	IdleConnTimeout     *string `json:"idle_conn_timeout,omitempty"`
+	MaxIdleConns        *int    `json:"max_idle_conns,omitempty"`
+	MaxIdleConnsPerHost *int    `json:"max_idle_conns_per_host,omitempty"`
+}
+
+// newHTTPKeepaliveWrapper builds the keepalive section that replaced the flat idle connection keys in the collector.
+func newHTTPKeepaliveWrapper(client v1alpha1.HTTPClientConfig) *httpKeepaliveWrapper {
+	keepalive := httpKeepaliveWrapper{
+		IdleConnTimeout:     client.IdleConnTimeout,
+		MaxIdleConns:        client.MaxIdleConns,
+		MaxIdleConnsPerHost: client.MaxIdleConnsPerHost,
+	}
+	if client.DisableKeepAlives != nil && *client.DisableKeepAlives {
+		keepalive.Enabled = new(false)
+	}
+	if keepalive == (httpKeepaliveWrapper{}) {
+		return nil
+	}
+
+	return &keepalive
 }
 
 func (w *OTLPHTTPWrapper) mapToOTLPHTTPWrapper(apiConfig *v1alpha1.OTLPHTTP) {
@@ -36,7 +61,11 @@ func (w *OTLPHTTPWrapper) mapToOTLPHTTPWrapper(apiConfig *v1alpha1.OTLPHTTP) {
 	w.RetryConfig = &backOffWrapper{}
 	w.QueueConfig.setDefaultQueueSettings(apiConfig.QueueConfig)
 	w.RetryConfig.setDefaultBackOffConfig(apiConfig.RetryConfig)
-	w.HTTPClientConfig = apiConfig.HTTPClientConfig
+
+	client := apiConfig.HTTPClientConfig
+	w.Keepalive = newHTTPKeepaliveWrapper(client)
+	client.IdleConnTimeout, client.MaxIdleConns, client.MaxIdleConnsPerHost, client.DisableKeepAlives = nil, nil, nil, nil
+	w.HTTPClientConfig = client
 }
 
 func GenerateOTLPHTTPExporters(ctx context.Context, resourceRelations components.ResourceRelations) map[string]any {

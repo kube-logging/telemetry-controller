@@ -19,6 +19,7 @@ import (
 	_ "embed"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -422,7 +423,8 @@ func TestOtelColConfigInput_generateRoutingConnectorForTenantsSubscription(t *te
 				},
 			},
 			want: connector.RoutingConnector{
-				Name: "routing/tenant_tenantA_subscriptions",
+				Name:      "routing/tenant_tenantA_subscriptions",
+				ErrorMode: components.ErrorModePropagate,
 				Table: []connector.RoutingConnectorTableItem{
 					{
 						Condition: "true",
@@ -836,8 +838,20 @@ func TestTransformFlattenLogs(t *testing.T) {
 	assert.NotContains(t, string(out), "flatten_data")
 
 	cfg := otelv1beta1.Config{Processors: &otelv1beta1.AnyConfig{Object: map[string]any{"transform/parse": tp}}}
-	assert.Equal(t, map[string]string{"feature-gates": "transform.flatten.logs"}, assembleAdditionalArgs(&cfg))
+	assert.Contains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")
 
 	cfg.Processors.Object["transform/parse"] = processor.GenerateTransformProcessorForTenant(v1alpha1.Tenant{})
-	assert.Empty(t, assembleAdditionalArgs(&cfg))
+	assert.NotContains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")
+}
+
+func TestFlattenGateIgnoresOtherProcessorsNamedTransform(t *testing.T) {
+	cfg := otelv1beta1.Config{Processors: &otelv1beta1.AnyConfig{Object: map[string]any{
+		"attributes/exporter_name_transform": processor.GenerateOutputExporterNameProcessor("otlp_grpc/default_transform"),
+	}}}
+
+	assert.NotContains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")
+}
+
+func generatedFeatureGates(cfg *otelv1beta1.Config) []string {
+	return strings.Split(assembleAdditionalArgs(cfg)[FeatureGatesArg], ",")
 }

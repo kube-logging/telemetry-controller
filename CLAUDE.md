@@ -137,7 +137,7 @@ Core resource types:
   - `CollectorManager` — extends BaseManager with Collector-specific methods; see `pkg/resources/manager/collector_manager.go`
 - `otel_conf_gen/` — OTEL Collector configuration generator:
   - `pipeline/components/` — receiver, processor, connector, exporter generators
-  - `validator/` — validates generated configuration against OTEL schema
+  - `validator/` — checks component ID format and pipeline wiring of the generated configuration; it does not check the keys or values inside a component
 - `problem/` — Problem tracking for status conditions (severity levels, descriptions)
 
 ### Key Patterns
@@ -170,6 +170,13 @@ newObj.Spec.Field = value
 - Strings going into the collector config (and secret values copied into the auth Secret) must pass through `components.EscapeExpansion` / `EscapeExpansionInConfig`, otherwise the collector expands `${env:...}` / `${file:...}`. New output-derived exporters belong in the `outputExporters` list in `generateExporters`.
 - Auth secrets are resolved only in the Output's own namespace (`QueryOutputSecretWithData`); auth extension references are set by the controller, never taken from the spec.
 - Volumes, mounts and init container commands are built from namespace and name only. File outputs write under `exporter.FileExporterBaseDirectory/<namespace>/<name>`.
+- Component names in the generated config contain Output and Subscription names. Select a component by its Go type, never by a substring of its name.
+
+**Collector compatibility**: Output API structs are marshalled by JSON tag into the collector config, and the controller does not check component keys. A key that the collector removes makes the shared collector reject its config:
+- Translate a removed or renamed key in the exporter wrapper and never emit the old one (see `elasticsearch_exporter.go`, `otlphttp_exporter.go`).
+- Where the API documents a default, emit it instead of relying on the collector's default (routing `error_mode`, Elasticsearch retry statuses).
+- Collector feature gates are set in `assembleAdditionalArgs`. Gates from the Collector's `feature-gates` arg win over the generated ones (`mergeFeatureGates`).
+- When the default collector image changes, check generated config with the real binary: `docker run --rm -v <dir>:/cfg:ro <collector image> validate --config /cfg/<file>.yaml`.
 
 **Configuration Generation**: The reconciliation flow is:
 ```

@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -103,7 +104,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 				"elasticsearch/default_es-output1": map[string]any{
 					"endpoint": "https://elasticsearch:9200",
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":    true,
@@ -206,7 +209,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 						"authenticator": "basicauth/default_es-output2",
 					},
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":    true,
@@ -308,7 +313,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 						"authenticator": "bearertokenauth/default_es-output3",
 					},
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":    true,
@@ -393,7 +400,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 				"elasticsearch/default_es-output4": map[string]any{
 					"endpoint": "https://elasticsearch:9200",
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":       true,
@@ -537,21 +546,14 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 					"logs_index":    "logs-otel",
 					"metrics_index": "metrics-otel",
 					"traces_index":  "traces-otel",
-					"num_workers":   float64(4),
 					"pipeline":      "my-ingest-pipeline",
-					"mapping": map[string]any{
-						"mode": "otel",
-					},
 					"retry": map[string]any{
-						"enabled":          true,
-						"max_retries":      float64(3),
-						"initial_interval": "100ms",
-						"max_interval":     "1m",
-						"retry_on_status":  []any{float64(429), float64(502)},
-					},
-					"flush": map[string]any{
-						"bytes":    float64(5000000),
-						"interval": "5s",
+						"enabled":                  true,
+						"max_retries":              float64(3),
+						"initial_interval":         "100ms",
+						"max_interval":             "1m",
+						"retry_on_status":          []any{float64(429), float64(502)},
+						"retry_on_document_status": []any{float64(429), float64(502)},
 					},
 					"discover": map[string]any{
 						"on_start": true,
@@ -570,6 +572,10 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 						"num_consumers": float64(10),
 						"queue_size":    float64(2000),
 						"storage":       "file_storage/" + testTenantName,
+						"batch": map[string]any{
+							"flush_timeout": "5s",
+							"max_size":      float64(5000000),
+						},
 					},
 				},
 			},
@@ -581,4 +587,144 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 			assert.Equal(t, tt.expectedResult, GenerateElasticsearchExporters(context.TODO(), tt.resourceRelations))
 		})
 	}
+}
+
+func TestGenerateElasticsearchExporters_KeysRemovedFromCollector(t *testing.T) {
+	endpoint := new("https://elasticsearch:9200")
+	retry := map[string]any{
+		"enabled":                  true,
+		"retry_on_status":          []any{float64(429)},
+		"retry_on_document_status": []any{float64(429)},
+	}
+
+	tests := map[string]struct {
+		elasticsearch v1alpha1.Elasticsearch
+		want          map[string]any
+	}{
+		"mapping mode is not emitted": {
+			elasticsearch: v1alpha1.Elasticsearch{
+				Endpoint: endpoint,
+				Mapping:  &v1alpha1.ElasticsearchMapping{Mode: new("ecs")},
+			},
+			want: map[string]any{
+				"endpoint":      *endpoint,
+				"retry":         retry,
+				"sending_queue": map[string]any{"enabled": true, "queue_size": float64(1000)},
+			},
+		},
+		"num_workers sets the queue consumers": {
+			elasticsearch: v1alpha1.Elasticsearch{
+				Endpoint:   endpoint,
+				NumWorkers: new(4),
+			},
+			want: map[string]any{
+				"endpoint":      *endpoint,
+				"retry":         retry,
+				"sending_queue": map[string]any{"enabled": true, "queue_size": float64(1000), "num_consumers": float64(4)},
+			},
+		},
+		"an explicit num_consumers wins over num_workers": {
+			elasticsearch: v1alpha1.Elasticsearch{
+				Endpoint:    endpoint,
+				NumWorkers:  new(4),
+				QueueConfig: &v1alpha1.QueueSettings{NumConsumers: new(10)},
+			},
+			want: map[string]any{
+				"endpoint":      *endpoint,
+				"retry":         retry,
+				"sending_queue": map[string]any{"enabled": true, "queue_size": float64(1000), "num_consumers": float64(10)},
+			},
+		},
+		"flush sets the queue batch": {
+			elasticsearch: v1alpha1.Elasticsearch{
+				Endpoint: endpoint,
+				Flush:    &v1alpha1.ElasticsearchFlush{Bytes: new(5000000), Interval: new("5s")},
+			},
+			want: map[string]any{
+				"endpoint": *endpoint,
+				"retry":    retry,
+				"sending_queue": map[string]any{
+					"enabled":    true,
+					"queue_size": float64(1000),
+					"batch":      map[string]any{"flush_timeout": "5s", "max_size": float64(5000000)},
+				},
+			},
+		},
+		"flush fills only the batch settings left unset": {
+			elasticsearch: v1alpha1.Elasticsearch{
+				Endpoint: endpoint,
+				Flush:    &v1alpha1.ElasticsearchFlush{Bytes: new(5000000), Interval: new("5s")},
+				QueueConfig: &v1alpha1.QueueSettings{
+					Batch: &v1alpha1.QueueBatch{FlushTimeout: "1s"},
+				},
+			},
+			want: map[string]any{
+				"endpoint": *endpoint,
+				"retry":    retry,
+				"sending_queue": map[string]any{
+					"enabled":    true,
+					"queue_size": float64(1000),
+					"batch":      map[string]any{"flush_timeout": "1s", "max_size": float64(5000000)},
+				},
+			},
+		},
+		"an empty flush adds no batch": {
+			elasticsearch: v1alpha1.Elasticsearch{
+				Endpoint: endpoint,
+				Flush:    &v1alpha1.ElasticsearchFlush{},
+			},
+			want: map[string]any{
+				"endpoint":      *endpoint,
+				"retry":         retry,
+				"sending_queue": map[string]any{"enabled": true, "queue_size": float64(1000)},
+			},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tt.want, generateForElasticsearchOutput(t, tt.elasticsearch))
+		})
+	}
+}
+
+func TestGenerateElasticsearchExporters_RetryStatuses(t *testing.T) {
+	tests := map[string]struct {
+		retry        *v1alpha1.ElasticsearchRetry
+		wantStatuses []any
+	}{
+		"only 429 is retried by default": {
+			retry:        nil,
+			wantStatuses: []any{float64(429)},
+		},
+		"retry_on_status also drives document retries": {
+			retry:        &v1alpha1.ElasticsearchRetry{RetryOnStatus: []int{429, 502}},
+			wantStatuses: []any{float64(429), float64(502)},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			config := generateForElasticsearchOutput(t, v1alpha1.Elasticsearch{
+				Endpoint: new("https://elasticsearch:9200"),
+				Retry:    tt.retry,
+			})
+
+			assert.Equal(t, map[string]any{
+				"enabled":                  true,
+				"retry_on_status":          tt.wantStatuses,
+				"retry_on_document_status": tt.wantStatuses,
+			}, config["retry"])
+		})
+	}
+}
+
+func generateForElasticsearchOutput(t *testing.T, elasticsearch v1alpha1.Elasticsearch) map[string]any {
+	t.Helper()
+
+	relations := relationsWithOutput(v1alpha1.OutputSpec{Elasticsearch: &elasticsearch})
+	config, ok := GenerateElasticsearchExporters(context.TODO(), relations)["elasticsearch/default_out"].(map[string]any)
+	require.True(t, ok, "no exporter was generated for the output")
+
+	return config
 }

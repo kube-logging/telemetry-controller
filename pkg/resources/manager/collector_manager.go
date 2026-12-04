@@ -548,10 +548,16 @@ func setOtelCommonFieldsDefaults(otelCommonFields *otelv1beta1.OpenTelemetryComm
 
 	otelCommonFields.ServiceAccount = saName
 
-	if otelCommonFields.Args == nil {
-		otelCommonFields.Args = make(map[string]string)
+	args := maps.Clone(otelCommonFields.Args)
+	if args == nil {
+		args = make(map[string]string)
 	}
-	maps.Copy(otelCommonFields.Args, additionalArgs)
+	userFeatureGates := args[otelcolconfgen.FeatureGatesArg]
+	maps.Copy(args, additionalArgs)
+	if featureGates := mergeFeatureGates(userFeatureGates, additionalArgs[otelcolconfgen.FeatureGatesArg]); featureGates != "" {
+		args[otelcolconfgen.FeatureGatesArg] = featureGates
+	}
+	otelCommonFields.Args = args
 
 	volumeConfigs := []struct {
 		name string
@@ -575,6 +581,37 @@ func setOtelCommonFieldsDefaults(otelCommonFields *otelv1beta1.OpenTelemetryComm
 			})
 		}
 	}
+}
+
+// mergeFeatureGates keeps every gate the user set and adds the generated gates the user did not set.
+func mergeFeatureGates(user, generated string) string {
+	gates := splitFeatureGates(user)
+	setByUser := make(map[string]bool, len(gates))
+	for _, gate := range gates {
+		setByUser[featureGateID(gate)] = true
+	}
+	for _, gate := range splitFeatureGates(generated) {
+		if !setByUser[featureGateID(gate)] {
+			gates = append(gates, gate)
+		}
+	}
+
+	return strings.Join(gates, ",")
+}
+
+func splitFeatureGates(gates string) []string {
+	var result []string
+	for gate := range strings.SplitSeq(gates, ",") {
+		if gate = strings.TrimSpace(gate); gate != "" {
+			result = append(result, gate)
+		}
+	}
+
+	return result
+}
+
+func featureGateID(gate string) string {
+	return strings.TrimLeft(gate, "+-")
 }
 
 func authSecretName(collectorName string) string {

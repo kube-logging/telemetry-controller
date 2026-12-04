@@ -67,8 +67,9 @@ func TestAssembleConfig_tenantStringsAreNotExpandedByCollector(t *testing.T) {
 		},
 		"otlp-http": {
 			OTLPHTTP: &v1alpha1.OTLPHTTP{
-				Endpoint: new(payload),
-				ProxyURL: new(payload),
+				Endpoint:        new(payload),
+				ProxyURL:        new(payload),
+				IdleConnTimeout: new(payload),
 			},
 		},
 		"fluentforward": {
@@ -86,6 +87,7 @@ func TestAssembleConfig_tenantStringsAreNotExpandedByCollector(t *testing.T) {
 				Endpoints: []string{payload},
 				User:      new(payload),
 				LogsIndex: new(payload),
+				Flush:     &v1alpha1.ElasticsearchFlush{Interval: new(payload)},
 			},
 		},
 		"awss3": {
