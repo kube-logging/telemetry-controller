@@ -191,7 +191,7 @@ Collector CR → BuildConfigInputForCollector() → GetOtelColConfig()
 
 ## Requirements
 
-- Go 1.27.1 (see `.go-version`)
+- Go 1.27.4 (see `.go-version`)
 - envtest uses Kubernetes 1.37.0 (set via `ENVTEST_K8S_VERSION` in Makefile)
 
 ## Key Configuration
