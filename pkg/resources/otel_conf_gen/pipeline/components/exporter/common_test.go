@@ -22,6 +22,85 @@ import (
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 )
 
+// The collector rejects a max_size below min_size, and an unset size takes the collector's default:
+// min_size 8192 and no max_size, or min_size 1000000 and max_size 5000000 for Elasticsearch.
+func TestUnsetBatchSizeFitsTheSizeFromTheOutput(t *testing.T) {
+	otlp := func(batch v1alpha1.QueueBatch) v1alpha1.OutputSpec {
+		return v1alpha1.OutputSpec{OTLPGRPC: &v1alpha1.OTLPGRPC{QueueConfig: &v1alpha1.QueueSettings{Batch: &batch}}}
+	}
+	elasticsearch := func(elasticsearch v1alpha1.Elasticsearch) v1alpha1.OutputSpec {
+		return v1alpha1.OutputSpec{Elasticsearch: &elasticsearch}
+	}
+
+	tests := map[string]struct {
+		output v1alpha1.OutputSpec
+		want   map[string]any
+	}{
+		"a max_size below the collector's default min_size brings min_size down with it": {
+			output: otlp(v1alpha1.QueueBatch{MaxSize: new(8191)}),
+			want:   map[string]any{"min_size": 8191.0, "max_size": 8191.0},
+		},
+		"a max_size at the collector's default leaves min_size to the collector": {
+			output: otlp(v1alpha1.QueueBatch{MaxSize: new(8192)}),
+			want:   map[string]any{"max_size": 8192.0},
+		},
+		"a max_size of 0 is no limit": {
+			output: otlp(v1alpha1.QueueBatch{MaxSize: new(0)}),
+			want:   map[string]any{"max_size": 0.0},
+		},
+		"a min_size from the output is kept": {
+			output: otlp(v1alpha1.QueueBatch{MinSize: new(10), MaxSize: new(100)}),
+			want:   map[string]any{"min_size": 10.0, "max_size": 100.0},
+		},
+		"elasticsearch has the larger default": {
+			output: elasticsearch(v1alpha1.Elasticsearch{QueueConfig: &v1alpha1.QueueSettings{Batch: &v1alpha1.QueueBatch{MaxSize: new(999_999)}}}),
+			want:   map[string]any{"min_size": 999_999.0, "max_size": 999_999.0},
+		},
+		"elasticsearch at its default leaves min_size to the collector": {
+			output: elasticsearch(v1alpha1.Elasticsearch{QueueConfig: &v1alpha1.QueueSettings{Batch: &v1alpha1.QueueBatch{MaxSize: new(1_000_000)}}}),
+			want:   map[string]any{"max_size": 1_000_000.0},
+		},
+		"a max_size that comes from elasticsearch flush.bytes counts too": {
+			output: elasticsearch(v1alpha1.Elasticsearch{Flush: &v1alpha1.ElasticsearchFlush{Bytes: new(500_000)}}),
+			want:   map[string]any{"min_size": 500_000.0, "max_size": 500_000.0},
+		},
+		"a min_size above elasticsearch's default max_size brings max_size up with it": {
+			output: elasticsearch(v1alpha1.Elasticsearch{QueueConfig: &v1alpha1.QueueSettings{Batch: &v1alpha1.QueueBatch{MinSize: new(5_000_001)}}}),
+			want:   map[string]any{"min_size": 5_000_001.0, "max_size": 5_000_001.0},
+		},
+		"a min_size at elasticsearch's default max_size leaves max_size to the collector": {
+			output: elasticsearch(v1alpha1.Elasticsearch{QueueConfig: &v1alpha1.QueueSettings{Batch: &v1alpha1.QueueBatch{MinSize: new(5_000_000)}}}),
+			want:   map[string]any{"min_size": 5_000_000.0},
+		},
+		"other exporters have no default max_size": {
+			output: otlp(v1alpha1.QueueBatch{MinSize: new(100_000_000)}),
+			want:   map[string]any{"min_size": 100_000_000.0},
+		},
+		"elasticsearch flush.bytes below the min_size from the output is not applied, as batch settings win": {
+			output: elasticsearch(v1alpha1.Elasticsearch{
+				QueueConfig: &v1alpha1.QueueSettings{Batch: &v1alpha1.QueueBatch{MinSize: new(2_000_000)}},
+				Flush:       &v1alpha1.ElasticsearchFlush{Bytes: new(1_000_000)},
+			}),
+			want: map[string]any{"min_size": 2_000_000.0},
+		},
+		"elasticsearch flush.bytes at the min_size from the output is applied": {
+			output: elasticsearch(v1alpha1.Elasticsearch{
+				QueueConfig: &v1alpha1.QueueSettings{Batch: &v1alpha1.QueueBatch{MinSize: new(2_000_000)}},
+				Flush:       &v1alpha1.ElasticsearchFlush{Bytes: new(2_000_000)},
+			}),
+			want: map[string]any{"min_size": 2_000_000.0, "max_size": 2_000_000.0},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			queue, _ := generatedExporter(t, tt.output)["sending_queue"].(map[string]any)
+
+			assert.Equal(t, tt.want, queue["batch"])
+		})
+	}
+}
+
 func TestRetryFactors(t *testing.T) {
 	withDefaults := func(retry map[string]any) map[string]any {
 		retry["enabled"] = true

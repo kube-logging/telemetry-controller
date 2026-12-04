@@ -282,9 +282,14 @@ spec:
                             format: duration
                             pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
+                            x-kubernetes-validations:
+                            - message: must be greater than 0
+                              rule: self > duration('0s')
                           max_size:
-                            description: 'MaxSize is the maximum batch size; enables
-                              splitting. Default: 0 (no limit).'
+                            description: |-
+                              MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit), or 5000000 for Elasticsearch.
+                              When it is not set and MinSize is above the default, MaxSize takes the value of MinSize.
+                            minimum: 0
                             type: integer
                           metadata_keys:
                             description: |-
@@ -294,8 +299,10 @@ spec:
                               type: string
                             type: array
                           min_size:
-                            description: 'MinSize is the minimum number of items/bytes
-                              before a batch is sent. Default: 8192.'
+                            description: |-
+                              MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192, or 1000000 for Elasticsearch.
+                              When it is not set and MaxSize is below the default, MinSize takes the value of MaxSize.
+                            minimum: 0
                             type: integer
                           sizer:
                             description: 'Sizer defines how batch size is measured:
@@ -305,6 +312,10 @@ spec:
                             - bytes
                             type: string
                         type: object
+                        x-kubernetes-validations:
+                        - message: max_size must not be below min_size
+                          rule: '!has(self.min_size) || !has(self.max_size) || self.max_size
+                            == 0 || self.min_size <= self.max_size'
                       block_on_overflow:
                         description: |-
                           BlockOnOverflow blocks the request until the queue has space when true,
@@ -316,11 +327,13 @@ spec:
                           NumConsumers is the number of consumers from the queue. Defaults to 10.
                           If batching is enabled, a combined batch cannot contain more requests than the number of consumers.
                           So it's recommended to set higher number of consumers if batching is enabled.
+                        minimum: 1
                         type: integer
                       queue_size:
                         description: |-
                           QueueSize is the maximum size the queue can accept, measured in units defined by Sizer.
                           Default value is 1000.
+                        minimum: 1
                         type: integer
                       sizer:
                         description: |-
@@ -372,7 +385,7 @@ spec:
                     type: array
                   send_batch_max_size:
                     description: |-
-                      SendBatchMaxSize is the maximum size of a batch. It must be larger than SendBatchSize.
+                      SendBatchMaxSize is the maximum size of a batch. It must not be smaller than SendBatchSize.
                       Larger batches are split into smaller units.
                       Default value is 0, that means no maximum size.
                     format: int32
@@ -380,8 +393,8 @@ spec:
                   send_batch_size:
                     description: |-
                       SendBatchSize is the size of a batch which after hit, will trigger it to be sent.
-                      When this is set to zero, the batch size is ignored and data will be sent immediately
-                      subject to only send_batch_max_size.
+                      When it is not set and SendBatchMaxSize is below the collector's default of 8192,
+                      SendBatchSize takes the value of SendBatchMaxSize.
                     format: int32
                     type: integer
                   timeout:
@@ -392,6 +405,10 @@ spec:
                     pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                 type: object
+                x-kubernetes-validations:
+                - message: send_batch_max_size must not be below send_batch_size
+                  rule: '!has(self.send_batch_size) || !has(self.send_batch_max_size)
+                    || self.send_batch_max_size == 0 || self.send_batch_size <= self.send_batch_max_size'
               elasticsearch:
                 properties:
                   api_key:
@@ -434,12 +451,16 @@ spec:
                     properties:
                       bytes:
                         description: Bytes threshold to trigger a flush.
+                        minimum: 0
                         type: integer
                       interval:
                         description: Interval between flushes.
                         format: duration
                         pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
+                        x-kubernetes-validations:
+                        - message: must be greater than 0
+                          rule: self > duration('0s')
                     type: object
                   logs_index:
                     description: LogsIndex is the static index/data stream for logs.
@@ -465,6 +486,7 @@ spec:
                   num_workers:
                     description: NumWorkers is applied as sending_queue.num_consumers
                       unless that is set.
+                    minimum: 1
                     type: integer
                   password:
                     description: Password for HTTP Basic Authentication.
@@ -494,6 +516,7 @@ spec:
                       max_retries:
                         description: 'MaxRetries is the number of retries. Default:
                           2.'
+                        minimum: 0
                         type: integer
                       retry_on_status:
                         description: 'RetryOnStatus are HTTP status codes that trigger
@@ -516,9 +539,14 @@ spec:
                             format: duration
                             pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
+                            x-kubernetes-validations:
+                            - message: must be greater than 0
+                              rule: self > duration('0s')
                           max_size:
-                            description: 'MaxSize is the maximum batch size; enables
-                              splitting. Default: 0 (no limit).'
+                            description: |-
+                              MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit), or 5000000 for Elasticsearch.
+                              When it is not set and MinSize is above the default, MaxSize takes the value of MinSize.
+                            minimum: 0
                             type: integer
                           metadata_keys:
                             description: |-
@@ -528,8 +556,10 @@ spec:
                               type: string
                             type: array
                           min_size:
-                            description: 'MinSize is the minimum number of items/bytes
-                              before a batch is sent. Default: 8192.'
+                            description: |-
+                              MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192, or 1000000 for Elasticsearch.
+                              When it is not set and MaxSize is below the default, MinSize takes the value of MaxSize.
+                            minimum: 0
                             type: integer
                           sizer:
                             description: 'Sizer defines how batch size is measured:
@@ -539,6 +569,10 @@ spec:
                             - bytes
                             type: string
                         type: object
+                        x-kubernetes-validations:
+                        - message: max_size must not be below min_size
+                          rule: '!has(self.min_size) || !has(self.max_size) || self.max_size
+                            == 0 || self.min_size <= self.max_size'
                       block_on_overflow:
                         description: |-
                           BlockOnOverflow blocks the request until the queue has space when true,
@@ -550,11 +584,13 @@ spec:
                           NumConsumers is the number of consumers from the queue. Defaults to 10.
                           If batching is enabled, a combined batch cannot contain more requests than the number of consumers.
                           So it's recommended to set higher number of consumers if batching is enabled.
+                        minimum: 1
                         type: integer
                       queue_size:
                         description: |-
                           QueueSize is the maximum size the queue can accept, measured in units defined by Sizer.
                           Default value is 1000.
+                        minimum: 1
                         type: integer
                       sizer:
                         description: |-
@@ -857,9 +893,14 @@ spec:
                             format: duration
                             pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
+                            x-kubernetes-validations:
+                            - message: must be greater than 0
+                              rule: self > duration('0s')
                           max_size:
-                            description: 'MaxSize is the maximum batch size; enables
-                              splitting. Default: 0 (no limit).'
+                            description: |-
+                              MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit), or 5000000 for Elasticsearch.
+                              When it is not set and MinSize is above the default, MaxSize takes the value of MinSize.
+                            minimum: 0
                             type: integer
                           metadata_keys:
                             description: |-
@@ -869,8 +910,10 @@ spec:
                               type: string
                             type: array
                           min_size:
-                            description: 'MinSize is the minimum number of items/bytes
-                              before a batch is sent. Default: 8192.'
+                            description: |-
+                              MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192, or 1000000 for Elasticsearch.
+                              When it is not set and MaxSize is below the default, MinSize takes the value of MaxSize.
+                            minimum: 0
                             type: integer
                           sizer:
                             description: 'Sizer defines how batch size is measured:
@@ -880,6 +923,10 @@ spec:
                             - bytes
                             type: string
                         type: object
+                        x-kubernetes-validations:
+                        - message: max_size must not be below min_size
+                          rule: '!has(self.min_size) || !has(self.max_size) || self.max_size
+                            == 0 || self.min_size <= self.max_size'
                       block_on_overflow:
                         description: |-
                           BlockOnOverflow blocks the request until the queue has space when true,
@@ -891,11 +938,13 @@ spec:
                           NumConsumers is the number of consumers from the queue. Defaults to 10.
                           If batching is enabled, a combined batch cannot contain more requests than the number of consumers.
                           So it's recommended to set higher number of consumers if batching is enabled.
+                        minimum: 1
                         type: integer
                       queue_size:
                         description: |-
                           QueueSize is the maximum size the queue can accept, measured in units defined by Sizer.
                           Default value is 1000.
+                        minimum: 1
                         type: integer
                       sizer:
                         description: |-
@@ -1128,9 +1177,14 @@ spec:
                             format: duration
                             pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
+                            x-kubernetes-validations:
+                            - message: must be greater than 0
+                              rule: self > duration('0s')
                           max_size:
-                            description: 'MaxSize is the maximum batch size; enables
-                              splitting. Default: 0 (no limit).'
+                            description: |-
+                              MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit), or 5000000 for Elasticsearch.
+                              When it is not set and MinSize is above the default, MaxSize takes the value of MinSize.
+                            minimum: 0
                             type: integer
                           metadata_keys:
                             description: |-
@@ -1140,8 +1194,10 @@ spec:
                               type: string
                             type: array
                           min_size:
-                            description: 'MinSize is the minimum number of items/bytes
-                              before a batch is sent. Default: 8192.'
+                            description: |-
+                              MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192, or 1000000 for Elasticsearch.
+                              When it is not set and MaxSize is below the default, MinSize takes the value of MaxSize.
+                            minimum: 0
                             type: integer
                           sizer:
                             description: 'Sizer defines how batch size is measured:
@@ -1151,6 +1207,10 @@ spec:
                             - bytes
                             type: string
                         type: object
+                        x-kubernetes-validations:
+                        - message: max_size must not be below min_size
+                          rule: '!has(self.min_size) || !has(self.max_size) || self.max_size
+                            == 0 || self.min_size <= self.max_size'
                       block_on_overflow:
                         description: |-
                           BlockOnOverflow blocks the request until the queue has space when true,
@@ -1162,11 +1222,13 @@ spec:
                           NumConsumers is the number of consumers from the queue. Defaults to 10.
                           If batching is enabled, a combined batch cannot contain more requests than the number of consumers.
                           So it's recommended to set higher number of consumers if batching is enabled.
+                        minimum: 1
                         type: integer
                       queue_size:
                         description: |-
                           QueueSize is the maximum size the queue can accept, measured in units defined by Sizer.
                           Default value is 1000.
+                        minimum: 1
                         type: integer
                       sizer:
                         description: |-
@@ -1445,9 +1507,14 @@ spec:
                             format: duration
                             pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
+                            x-kubernetes-validations:
+                            - message: must be greater than 0
+                              rule: self > duration('0s')
                           max_size:
-                            description: 'MaxSize is the maximum batch size; enables
-                              splitting. Default: 0 (no limit).'
+                            description: |-
+                              MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit), or 5000000 for Elasticsearch.
+                              When it is not set and MinSize is above the default, MaxSize takes the value of MinSize.
+                            minimum: 0
                             type: integer
                           metadata_keys:
                             description: |-
@@ -1457,8 +1524,10 @@ spec:
                               type: string
                             type: array
                           min_size:
-                            description: 'MinSize is the minimum number of items/bytes
-                              before a batch is sent. Default: 8192.'
+                            description: |-
+                              MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192, or 1000000 for Elasticsearch.
+                              When it is not set and MaxSize is below the default, MinSize takes the value of MaxSize.
+                            minimum: 0
                             type: integer
                           sizer:
                             description: 'Sizer defines how batch size is measured:
@@ -1468,6 +1537,10 @@ spec:
                             - bytes
                             type: string
                         type: object
+                        x-kubernetes-validations:
+                        - message: max_size must not be below min_size
+                          rule: '!has(self.min_size) || !has(self.max_size) || self.max_size
+                            == 0 || self.min_size <= self.max_size'
                       block_on_overflow:
                         description: |-
                           BlockOnOverflow blocks the request until the queue has space when true,
@@ -1479,11 +1552,13 @@ spec:
                           NumConsumers is the number of consumers from the queue. Defaults to 10.
                           If batching is enabled, a combined batch cannot contain more requests than the number of consumers.
                           So it's recommended to set higher number of consumers if batching is enabled.
+                        minimum: 1
                         type: integer
                       queue_size:
                         description: |-
                           QueueSize is the maximum size the queue can accept, measured in units defined by Sizer.
                           Default value is 1000.
+                        minimum: 1
                         type: integer
                       sizer:
                         description: |-

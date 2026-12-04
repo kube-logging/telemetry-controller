@@ -171,8 +171,9 @@ newObj.Spec.Field = value
 - Auth secrets are resolved only in the Output's own namespace (`QueryOutputSecretWithData`); auth extension references are set by the controller, never taken from the spec.
 - Volumes, mounts and init container commands are built from namespace and name only. File outputs write under `exporter.FileExporterBaseDirectory/<namespace>/<name>`.
 - Component names in the generated config contain Output and Subscription names. Select a component by its Go type, never by a substring of its name.
-- Output names repeat across tenants. A component generated for one Output carries `<namespace>_<name>` in its ID, and the place that defines the component and the place that references it use the same ID function (`processor.OutputBatchProcessorID`, `extension.BasicAuthExtensionID`).
-- The collector moves a record to the first routing table entry that matches. The tenant routing table follows the Subscriptions sorted by namespace and name (`components.SortNamespacedNames`), never map iteration order.
+- Output names repeat across tenants, and transform names repeat across Tenants. A component generated for one Output carries `<namespace>_<name>` in its ID, a component generated for one Tenant carries the tenant name, and the place that defines the component and the place that references it use the same ID function (`processor.OutputBatchProcessorID`, `processor.TenantTransformProcessorID`, `extension.BasicAuthExtensionID`).
+- A routing table entry moves a matched record away from the entries after it, unless its action is `copy`. The tenant routing table copies on every entry but the last, so every Subscription whose condition matches gets the record. A copied record also goes to `default_pipelines`, so a Tenant with `routeConfig.defaultPipelines` gets entries that move, and its first matching Subscription takes the record.
+- The tenant routing table follows the Subscriptions sorted by namespace and name (`components.SortNamespacedNames`), never map iteration order.
 - An exporter that is dropped from the config is still referenced by its pipeline, and the controller then updates no tenant's config. A tenant value must not make an exporter fail to marshal.
 
 **Collector compatibility**: Output API structs are marshalled by JSON tag into the collector config, and the controller does not check component keys or values. A key or value that the collector does not accept makes the shared collector reject its config:
@@ -180,7 +181,8 @@ newObj.Spec.Field = value
 - Where the API documents a default, emit it instead of relying on the collector's default (routing `error_mode`, Elasticsearch retry statuses).
 - An empty value is not an unset value for the collector (`context: ""`, `timeout: ""`). Leave the key out.
 - Emit a number as a number where the API holds a string, and leave a value outside the collector's range to the collector's default (`factorFromString`). Helm does not update CRDs, so a value that the CRD rejects can still reach the generator.
-- Where the collector rejects a value, add a kubebuilder validation marker to the API field and a row to `controllers/telemetry/output_admission_test.go`.
+- Where the collector rejects a value, add a kubebuilder validation marker to the API field and a row to `controllers/telemetry/output_admission_test.go`. A rule over two fields, or over a duration value, is an `XValidation` marker (`QueueBatch`).
+- A value that the Output leaves unset takes the collector's default, and that default can conflict with a value that the Output sets (`max_size` below the default `min_size`). Fit the unset value in the generator (`fitUnsetBatchSize`), and measure the default with `validate` on the collector binary. Defaults differ per exporter: Elasticsearch has its own batch sizes.
 - The collector reads durations with Go's `time.ParseDuration`. `Format=duration` alone admits `1d` and `5 minutes`, so every Output duration field also carries the Go duration `Pattern`.
 - A component ID without a name (`delta_to_cumulative`) also needs an entry in `exceptionComponents` in `validator/hooks.go`.
 - Collector feature gates are set in `assembleAdditionalArgs`. Gates from the Collector's `feature-gates` arg win over the generated ones (`mergeFeatureGates`).

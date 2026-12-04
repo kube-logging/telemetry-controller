@@ -100,6 +100,30 @@ func (q *queueWrapper) setDefaultQueueSettings(apiQueueSettings *v1alpha1.QueueS
 			q.Batch = newQueueBatchWrapper(apiQueueSettings.Batch)
 		}
 	}
+	q.fitUnsetBatchSize(defaultBatchSizes)
+}
+
+// batchSizeDefaults are the collector's defaults for sending_queue.batch, measured with `validate` on the collector binary. A maxSize of 0 is no limit.
+type batchSizeDefaults struct{ minSize, maxSize int }
+
+var (
+	defaultBatchSizes              = batchSizeDefaults{minSize: 8192}
+	elasticsearchDefaultBatchSizes = batchSizeDefaults{minSize: 1_000_000, maxSize: 5_000_000}
+)
+
+// fitUnsetBatchSize gives a size that the Output left unset the value of the other size, when the collector's default for it conflicts: the collector rejects a max_size below min_size.
+func (q *queueWrapper) fitUnsetBatchSize(collectorDefaults batchSizeDefaults) {
+	if q.Batch == nil {
+		return
+	}
+
+	minSize, maxSize := q.Batch.MinSize, q.Batch.MaxSize
+	switch {
+	case minSize == nil && maxSize != nil && *maxSize > 0 && *maxSize < collectorDefaults.minSize:
+		q.Batch.MinSize = new(*maxSize)
+	case maxSize == nil && minSize != nil && collectorDefaults.maxSize > 0 && *minSize > collectorDefaults.maxSize:
+		q.Batch.MaxSize = new(*minSize)
+	}
 }
 
 type backOffWrapper struct {

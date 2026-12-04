@@ -52,8 +52,10 @@ spec:
             description: SubscriptionSpec defines the desired state of Subscription
             properties:
               condition:
-                description: The condition which must be satisfied in order to forward
-                  telemetry to the outputs.
+                description: |-
+                  The condition which must be satisfied in order to forward telemetry to the outputs.
+                  Every Subscription of a tenant whose condition matches a record gets that record,
+                  unless the Tenant sets routeConfig.defaultPipelines.
                 type: string
               outputs:
                 description: |-
