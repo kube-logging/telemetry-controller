@@ -24,6 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
+	otelcolconfgen "github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/exporter"
 )
@@ -188,6 +189,50 @@ func TestSetOtelCommonFieldsDefaults(t *testing.T) {
 			assert.Equal(t, tt.expectedResult, commonFieldsCopy)
 		})
 	}
+}
+
+func TestSetOtelCommonFieldsDefaults_FeatureGates(t *testing.T) {
+	const generated = "-processor.k8sattributes.DontEmitV0K8sConventions,transform.flatten.logs"
+
+	tests := map[string]struct {
+		userGates string
+		want      string
+	}{
+		"without user gates the generated ones are used": {
+			userGates: "",
+			want:      generated,
+		},
+		"user gates are kept next to the generated ones": {
+			userGates: "service.profilesSupport",
+			want:      "service.profilesSupport," + generated,
+		},
+		"a gate the user set is not overridden": {
+			userGates: "processor.k8sattributes.DontEmitV0K8sConventions",
+			want:      "processor.k8sattributes.DontEmitV0K8sConventions,transform.flatten.logs",
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			commonFields := &otelv1beta1.OpenTelemetryCommonFields{}
+			if tt.userGates != "" {
+				commonFields.Args = map[string]string{otelcolconfgen.FeatureGatesArg: tt.userGates}
+			}
+
+			setOtelCommonFieldsDefaults(commonFields, map[string]string{otelcolconfgen.FeatureGatesArg: generated}, "sa")
+
+			assert.Equal(t, tt.want, commonFields.Args[otelcolconfgen.FeatureGatesArg])
+		})
+	}
+}
+
+func TestSetOtelCommonFieldsDefaults_LeavesTheCollectorArgsUntouched(t *testing.T) {
+	collectorArgs := map[string]string{otelcolconfgen.FeatureGatesArg: "service.profilesSupport"}
+	commonFields := &otelv1beta1.OpenTelemetryCommonFields{Args: collectorArgs}
+
+	setOtelCommonFieldsDefaults(commonFields, map[string]string{otelcolconfgen.FeatureGatesArg: "transform.flatten.logs"}, "sa")
+
+	assert.Equal(t, map[string]string{otelcolconfgen.FeatureGatesArg: "service.profilesSupport"}, collectorArgs)
 }
 
 func TestIsAxoflowDistribution(t *testing.T) {
