@@ -14,6 +14,12 @@
 
 package processor
 
+import (
+	"fmt"
+
+	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
+)
+
 type AttributesProcessor struct {
 	Actions []AttributesProcessorAction `json:"actions"`
 }
@@ -60,6 +66,11 @@ func GenerateSubscriptionAttributeProcessor(subscriptionName string) AttributesP
 			},
 		},
 	}
+}
+
+// OutputExporterNameProcessorID carries the namespace because Output names repeat across tenants.
+func OutputExporterNameProcessorID(output v1alpha1.NamespacedName) string {
+	return fmt.Sprintf("attributes/exporter_name_%s_%s", output.Namespace, output.Name)
 }
 
 func GenerateOutputExporterNameProcessor(outputName string) AttributesProcessor {

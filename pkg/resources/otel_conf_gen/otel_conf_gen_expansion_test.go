@@ -27,6 +27,7 @@ import (
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/processor"
 )
 
 // The collector only treats "$" as literal when it is doubled, so an odd run is an expansion the tenant controls.
@@ -140,7 +141,8 @@ func TestAssembleConfig_tenantStringsAreNotExpandedByCollector(t *testing.T) {
 		require.Contains(t, otelConfig.Exporters.Object, exporterName)
 		tenantControlled[exporterName] = otelConfig.Exporters.Object[exporterName]
 	}
-	tenantControlled["batch/otlp-grpc"] = otelConfig.Processors.Object["batch/otlp-grpc"]
+	batchProcessorID := processor.OutputBatchProcessorID(v1alpha1.NamespacedName{Namespace: tenantNamespace, Name: "otlp-grpc"})
+	tenantControlled[batchProcessorID] = otelConfig.Processors.Object[batchProcessorID]
 	tenantControlled["routing/tenant_tenant-a_subscriptions"] = otelConfig.Connectors.Object["routing/tenant_tenant-a_subscriptions"]
 
 	for componentName, componentConfig := range tenantControlled {
