@@ -29,6 +29,7 @@ type Batch struct {
 	// From 	go.opentelemetry.io/collector/processor/batchprocessor
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// Timeout sets the time after which a batch will be sent regardless of size.
 	// When this is set to zero, batched data will be sent immediately.
@@ -165,6 +166,7 @@ type File struct {
 	Compression compression `json:"compression,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// FlushInterval is the duration between flushes.
 	// See time.ParseDuration for valid values.
@@ -176,9 +178,13 @@ type File struct {
 
 // Rotation an option to rolling log files
 type Rotation struct {
+	// +kubebuilder:validation:Minimum=0
+
 	// MaxMegabytes is the maximum size in megabytes of the file before it gets
 	// rotated. It defaults to 100 megabytes.
 	MaxMegabytes int `json:"max_megabytes,omitempty"`
+
+	// +kubebuilder:validation:Minimum=0
 
 	// MaxDays is the maximum number of days to retain old log files based on the
 	// timestamp encoded in their filename.  Note that a day is defined as 24
@@ -186,6 +192,8 @@ type Rotation struct {
 	// savings, leap seconds, etc. The default is not to remove old log files
 	// based on age.
 	MaxDays int `json:"max_days,omitempty"`
+
+	// +kubebuilder:validation:Minimum=0
 
 	// MaxBackups is the maximum number of old log files to retain. The default
 	// is to 100 files.
@@ -206,6 +214,8 @@ type GroupBy struct {
 	// the Path config value, with the * replaced with the value of this resource
 	// attribute. Default is "fileexporter.path_segment".
 	ResourceAttribute string `json:"resource_attribute,omitempty"`
+
+	// +kubebuilder:validation:Minimum=0
 
 	// MaxOpenFiles specifies the maximum number of open file descriptors for the output files.
 	// The default is 100.
@@ -284,8 +294,14 @@ type ElasticsearchRetry struct {
 	// MaxRetries is the number of retries. Default: 2.
 	MaxRetries *int `json:"max_retries,omitempty"`
 
+	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
+
 	// InitialInterval before first retry. Default: 100ms.
 	InitialInterval *string `json:"initial_interval,omitempty"`
+
+	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// MaxInterval upper bound on retry delay. Default: 1m.
 	MaxInterval *string `json:"max_interval,omitempty"`
@@ -299,6 +315,9 @@ type ElasticsearchFlush struct {
 	// Bytes threshold to trigger a flush.
 	Bytes *int `json:"bytes,omitempty"`
 
+	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
+
 	// Interval between flushes.
 	Interval *string `json:"interval,omitempty"`
 }
@@ -307,6 +326,9 @@ type ElasticsearchFlush struct {
 type ElasticsearchDiscover struct {
 	// OnStart queries ES for nodes on startup.
 	OnStart *bool `json:"on_start,omitempty"`
+
+	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// Interval to refresh node list. Set to 0 to disable.
 	Interval *string `json:"interval,omitempty"`
@@ -334,6 +356,7 @@ type TCPClientSettings struct {
 	*Endpoint `json:"endpoint"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// Connection Timeout parameter configures `net.Dialer`.
 	ConnectionTimeout *string `json:"connection_timeout,omitempty"`
@@ -459,6 +482,7 @@ type S3UploaderConfig struct {
 	RetryMaxAttempts int `json:"retry_max_attempts,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// RetryMaxBackoff is the maximum backoff delay for the S3 client.
 	// See time.ParseDuration for valid values. Default: 20s.
