@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -30,10 +31,15 @@ type ElasticsearchWrapper struct {
 
 	// Shadows Elasticsearch.QueueConfig to use wrapper type with defaults.
 	QueueConfig *queueWrapper `json:"sending_queue,omitempty"`
-	// Shadows Elasticsearch.Retry to apply enabled=true default.
-	Retry *v1alpha1.ElasticsearchRetry `json:"retry,omitempty"`
+	// Shadows Elasticsearch.Retry to apply the defaults.
+	Retry *elasticsearchRetryWrapper `json:"retry,omitempty"`
 	// Auth extension reference, set from OutputSpec.Authentication.
 	Auth *v1alpha1.Authentication `json:"auth,omitempty"`
+}
+
+type elasticsearchRetryWrapper struct {
+	v1alpha1.ElasticsearchRetry `json:",inline"`
+	RetryOnDocumentStatus       []int `json:"retry_on_document_status,omitempty"`
 }
 
 func (w *ElasticsearchWrapper) mapToElasticsearchWrapper(apiConfig *v1alpha1.Elasticsearch) {
@@ -70,8 +76,8 @@ func (q *queueWrapper) applyRemovedElasticsearchSettings(numWorkers *int, flush 
 	q.Batch = &batch
 }
 
-func setDefaultElasticsearchRetry(apiRetry *v1alpha1.ElasticsearchRetry) *v1alpha1.ElasticsearchRetry {
-	retry := &v1alpha1.ElasticsearchRetry{
+func setDefaultElasticsearchRetry(apiRetry *v1alpha1.ElasticsearchRetry) *elasticsearchRetryWrapper {
+	retry := v1alpha1.ElasticsearchRetry{
 		Enabled: new(true),
 	}
 
@@ -85,7 +91,15 @@ func setDefaultElasticsearchRetry(apiRetry *v1alpha1.ElasticsearchRetry) *v1alph
 		retry.RetryOnStatus = apiRetry.RetryOnStatus
 	}
 
-	return retry
+	// The collector now retries on more statuses by default and reads document retries from their own list.
+	if len(retry.RetryOnStatus) == 0 {
+		retry.RetryOnStatus = []int{http.StatusTooManyRequests}
+	}
+
+	return &elasticsearchRetryWrapper{
+		ElasticsearchRetry:    retry,
+		RetryOnDocumentStatus: retry.RetryOnStatus,
+	}
 }
 
 func GenerateElasticsearchExporters(ctx context.Context, resourceRelations components.ResourceRelations) map[string]any {

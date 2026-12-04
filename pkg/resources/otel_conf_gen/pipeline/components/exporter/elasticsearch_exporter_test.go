@@ -104,7 +104,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 				"elasticsearch/default_es-output1": map[string]any{
 					"endpoint": "https://elasticsearch:9200",
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":    true,
@@ -207,7 +209,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 						"authenticator": "basicauth/default_es-output2",
 					},
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":    true,
@@ -309,7 +313,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 						"authenticator": "bearertokenauth/default_es-output3",
 					},
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":    true,
@@ -394,7 +400,9 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 				"elasticsearch/default_es-output4": map[string]any{
 					"endpoint": "https://elasticsearch:9200",
 					"retry": map[string]any{
-						"enabled": true,
+						"enabled":                  true,
+						"retry_on_status":          []any{float64(429)},
+						"retry_on_document_status": []any{float64(429)},
 					},
 					"sending_queue": map[string]any{
 						"enabled":       true,
@@ -540,11 +548,12 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 					"traces_index":  "traces-otel",
 					"pipeline":      "my-ingest-pipeline",
 					"retry": map[string]any{
-						"enabled":          true,
-						"max_retries":      float64(3),
-						"initial_interval": "100ms",
-						"max_interval":     "1m",
-						"retry_on_status":  []any{float64(429), float64(502)},
+						"enabled":                  true,
+						"max_retries":              float64(3),
+						"initial_interval":         "100ms",
+						"max_interval":             "1m",
+						"retry_on_status":          []any{float64(429), float64(502)},
+						"retry_on_document_status": []any{float64(429), float64(502)},
 					},
 					"discover": map[string]any{
 						"on_start": true,
@@ -582,7 +591,11 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 
 func TestGenerateElasticsearchExporters_KeysRemovedFromCollector(t *testing.T) {
 	endpoint := new("https://elasticsearch:9200")
-	retry := map[string]any{"enabled": true}
+	retry := map[string]any{
+		"enabled":                  true,
+		"retry_on_status":          []any{float64(429)},
+		"retry_on_document_status": []any{float64(429)},
+	}
 
 	tests := map[string]struct {
 		elasticsearch v1alpha1.Elasticsearch
@@ -671,6 +684,37 @@ func TestGenerateElasticsearchExporters_KeysRemovedFromCollector(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tt.want, generateForElasticsearchOutput(t, tt.elasticsearch))
+		})
+	}
+}
+
+func TestGenerateElasticsearchExporters_RetryStatuses(t *testing.T) {
+	tests := map[string]struct {
+		retry        *v1alpha1.ElasticsearchRetry
+		wantStatuses []any
+	}{
+		"only 429 is retried by default": {
+			retry:        nil,
+			wantStatuses: []any{float64(429)},
+		},
+		"retry_on_status also drives document retries": {
+			retry:        &v1alpha1.ElasticsearchRetry{RetryOnStatus: []int{429, 502}},
+			wantStatuses: []any{float64(429), float64(502)},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			config := generateForElasticsearchOutput(t, v1alpha1.Elasticsearch{
+				Endpoint: new("https://elasticsearch:9200"),
+				Retry:    tt.retry,
+			})
+
+			assert.Equal(t, map[string]any{
+				"enabled":                  true,
+				"retry_on_status":          tt.wantStatuses,
+				"retry_on_document_status": tt.wantStatuses,
+			}, config["retry"])
 		})
 	}
 }
