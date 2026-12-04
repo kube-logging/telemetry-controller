@@ -366,6 +366,11 @@ func (in *CollectorSpec) DeepCopyInto(out *CollectorSpec) {
 		*out = new(EventsToLogs)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.InitContainerImage != nil {
+		in, out := &in.InitContainerImage, &out.InitContainerImage
+		*out = new(string)
+		**out = **in
+	}
 	if in.MemoryLimiter != nil {
 		in, out := &in.MemoryLimiter, &out.MemoryLimiter
 		*out = new(MemoryLimiter)
