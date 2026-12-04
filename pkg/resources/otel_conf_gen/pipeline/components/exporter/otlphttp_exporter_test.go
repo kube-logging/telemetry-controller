@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/config/configcompression"
 	"go.opentelemetry.io/collector/config/configopaque"
 	corev1 "k8s.io/api/core/v1"
@@ -438,12 +439,14 @@ func TestGenerateOTLPHTTPExporters(t *testing.T) {
 					"headers": map[string]any{
 						"header1": configopaque.String("value1").String(),
 					},
-					"compression":             "gzip",
-					"max_idle_conns":          float64(10),
-					"max_idle_conns_per_host": float64(10),
-					"max_conns_per_host":      float64(10),
-					"idle_conn_timeout":       "5s",
-					"disable_keep_alives":     true,
+					"compression":        "gzip",
+					"max_conns_per_host": float64(10),
+					"keepalive": map[string]any{
+						"enabled":                 false,
+						"idle_conn_timeout":       "5s",
+						"max_idle_conns":          float64(10),
+						"max_idle_conns_per_host": float64(10),
+					},
 					"http2_read_idle_timeout": "5s",
 					"http2_ping_timeout":      "5s",
 					"sending_queue": map[string]any{
@@ -468,6 +471,47 @@ func TestGenerateOTLPHTTPExporters(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expectedResult, GenerateOTLPHTTPExporters(context.TODO(), tt.resourceRelations))
+		})
+	}
+}
+
+func TestGenerateOTLPHTTPExporters_KeepaliveSettings(t *testing.T) {
+	tests := map[string]struct {
+		client        v1alpha1.HTTPClientConfig
+		wantKeepalive any
+	}{
+		"idle connection settings move under keepalive": {
+			client: v1alpha1.HTTPClientConfig{
+				MaxIdleConns:        new(10),
+				MaxIdleConnsPerHost: new(5),
+				IdleConnTimeout:     new("5s"),
+			},
+			wantKeepalive: map[string]any{
+				"max_idle_conns":          float64(10),
+				"max_idle_conns_per_host": float64(5),
+				"idle_conn_timeout":       "5s",
+			},
+		},
+		"disable_keep_alives turns keepalive off": {
+			client:        v1alpha1.HTTPClientConfig{DisableKeepAlives: new(true)},
+			wantKeepalive: map[string]any{"enabled": false},
+		},
+		"keep-alives left on need no keepalive block": {
+			client:        v1alpha1.HTTPClientConfig{DisableKeepAlives: new(false)},
+			wantKeepalive: nil,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			relations := relationsWithOutput(v1alpha1.OutputSpec{OTLPHTTP: &v1alpha1.OTLPHTTP{HTTPClientConfig: tt.client}})
+			config, ok := GenerateOTLPHTTPExporters(context.TODO(), relations)["otlp_http/default_out"].(map[string]any)
+			require.True(t, ok, "no exporter was generated for the output")
+
+			assert.Equal(t, tt.wantKeepalive, config["keepalive"])
+			for _, removedKey := range []string{"max_idle_conns", "max_idle_conns_per_host", "idle_conn_timeout", "disable_keep_alives"} {
+				assert.NotContains(t, config, removedKey)
+			}
 		})
 	}
 }
