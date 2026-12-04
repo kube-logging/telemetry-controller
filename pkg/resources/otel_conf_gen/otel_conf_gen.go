@@ -376,37 +376,26 @@ func (cfgInput *OtelColConfigInput) AssembleConfig(ctx context.Context) (otelv1b
 	return otelConfig, assembleAdditionalArgs(&otelConfig)
 }
 
+// FeatureGatesArg is the collector argument that carries the feature gates.
+const FeatureGatesArg = "feature-gates"
+
 func assembleAdditionalArgs(otelConfig *otelv1beta1.Config) map[string]string {
 	const (
-		featureGatesKey      = "feature-gates"
-		transformProcessorID = "transform"
-	)
-	const (
-		flattenLogsFeatureGateValue = "transform.flatten.logs"
+		transformProcessorID   = "transform"
+		flattenLogsFeatureGate = "transform.flatten.logs"
 	)
 
-	type enableConstraint func() bool
-	args := make(map[string]string)
-	availableFeatureGates := map[string]enableConstraint{
-		flattenLogsFeatureGateValue: func() bool {
-			for processorName, processorConfig := range otelConfig.Processors.Object {
-				if strings.Contains(processorName, transformProcessorID) && processorConfig.(processor.TransformProcessor).Flatten != nil {
-					return true
-				}
-			}
-			return false
-		},
+	// Tenant metrics and user conditions rely on k8s.pod.labels.<key> and container.image.tag, which the collector no longer emits by default.
+	featureGates := []string{
+		"-processor.k8sattributes.DontEmitV0K8sConventions",
+		"-processor.k8sattributes.EmitV1K8sConventions",
 	}
-
-	var enabledFeatureGates []string
-	for featureGate, isFeatureGateEnabled := range availableFeatureGates {
-		if isFeatureGateEnabled() {
-			enabledFeatureGates = append(enabledFeatureGates, featureGate)
+	for processorName, processorConfig := range otelConfig.Processors.Object {
+		if strings.Contains(processorName, transformProcessorID) && processorConfig.(processor.TransformProcessor).Flatten != nil {
+			featureGates = append(featureGates, flattenLogsFeatureGate)
+			break
 		}
 	}
-	if len(enabledFeatureGates) > 0 {
-		args[featureGatesKey] = strings.Join(enabledFeatureGates, ",")
-	}
 
-	return args
+	return map[string]string{FeatureGatesArg: strings.Join(featureGates, ",")}
 }

@@ -19,6 +19,7 @@ import (
 	_ "embed"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -837,8 +838,12 @@ func TestTransformFlattenLogs(t *testing.T) {
 	assert.NotContains(t, string(out), "flatten_data")
 
 	cfg := otelv1beta1.Config{Processors: &otelv1beta1.AnyConfig{Object: map[string]any{"transform/parse": tp}}}
-	assert.Equal(t, map[string]string{"feature-gates": "transform.flatten.logs"}, assembleAdditionalArgs(&cfg))
+	assert.Contains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")
 
 	cfg.Processors.Object["transform/parse"] = processor.GenerateTransformProcessorForTenant(v1alpha1.Tenant{})
-	assert.Empty(t, assembleAdditionalArgs(&cfg))
+	assert.NotContains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")
+}
+
+func generatedFeatureGates(cfg *otelv1beta1.Config) []string {
+	return strings.Split(assembleAdditionalArgs(cfg)[FeatureGatesArg], ",")
 }
