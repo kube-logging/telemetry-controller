@@ -31,19 +31,23 @@ type TimeoutSettings struct {
 
 // QueueBatch defines batching within the sending queue.
 // Batching is disabled by default; to enable with defaults, use `batch: {}`.
+// +kubebuilder:validation:XValidation:rule="!has(self.min_size) || !has(self.max_size) || self.max_size == 0 || self.min_size <= self.max_size",message="max_size must not be below min_size"
 type QueueBatch struct {
 	// FlushTimeout is the time after which a batch is sent regardless of size.
 	// Must be non-zero. Default: 200ms.
 	// +kubebuilder:validation:Format=duration
 	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
+	// +kubebuilder:validation:XValidation:rule="self > duration('0s')",message="must be greater than 0"
 	FlushTimeout string `json:"flush_timeout,omitempty"`
 
 	// MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192, or 1000000 for Elasticsearch.
 	// When it is not set and MaxSize is below the default, MinSize takes the value of MaxSize.
+	// +kubebuilder:validation:Minimum=0
 	MinSize *int `json:"min_size,omitempty"`
 
 	// MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit), or 5000000 for Elasticsearch.
 	// When it is not set and MinSize is above the default, MaxSize takes the value of MinSize.
+	// +kubebuilder:validation:Minimum=0
 	MaxSize *int `json:"max_size,omitempty"`
 
 	// Sizer defines how batch size is measured: "items" (default) or "bytes".
@@ -60,10 +64,12 @@ type QueueSettings struct {
 	// NumConsumers is the number of consumers from the queue. Defaults to 10.
 	// If batching is enabled, a combined batch cannot contain more requests than the number of consumers.
 	// So it's recommended to set higher number of consumers if batching is enabled.
+	// +kubebuilder:validation:Minimum=1
 	NumConsumers *int `json:"num_consumers,omitempty"`
 
 	// QueueSize is the maximum size the queue can accept, measured in units defined by Sizer.
 	// Default value is 1000.
+	// +kubebuilder:validation:Minimum=1
 	QueueSize *int `json:"queue_size,omitempty"`
 
 	// Sizer defines how the queue size and batching are measured.

@@ -25,6 +25,7 @@ import (
 )
 
 // Batch processor configuration.
+// +kubebuilder:validation:XValidation:rule="!has(self.send_batch_size) || !has(self.send_batch_max_size) || self.send_batch_max_size == 0 || self.send_batch_size <= self.send_batch_max_size",message="send_batch_max_size must not be below send_batch_size"
 type Batch struct {
 	// From 	go.opentelemetry.io/collector/processor/batchprocessor
 
@@ -265,6 +266,8 @@ type Elasticsearch struct {
 	// QueueConfig for the sending queue.
 	QueueConfig *QueueSettings `json:"sending_queue,omitempty"`
 
+	// +kubebuilder:validation:Minimum=1
+
 	// NumWorkers is applied as sending_queue.num_consumers unless that is set.
 	NumWorkers *int `json:"num_workers,omitempty"`
 
@@ -291,6 +294,8 @@ type ElasticsearchRetry struct {
 	// Enabled enables/disables retry on error. Default: true.
 	Enabled *bool `json:"enabled,omitempty"`
 
+	// +kubebuilder:validation:Minimum=0
+
 	// MaxRetries is the number of retries. Default: 2.
 	MaxRetries *int `json:"max_retries,omitempty"`
 
@@ -312,11 +317,14 @@ type ElasticsearchRetry struct {
 
 // ElasticsearchFlush defines flush settings for the Elasticsearch exporter.
 type ElasticsearchFlush struct {
+	// +kubebuilder:validation:Minimum=0
+
 	// Bytes threshold to trigger a flush.
 	Bytes *int `json:"bytes,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
 	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
+	// +kubebuilder:validation:XValidation:rule="self > duration('0s')",message="must be greater than 0"
 
 	// Interval between flushes.
 	Interval *string `json:"interval,omitempty"`
