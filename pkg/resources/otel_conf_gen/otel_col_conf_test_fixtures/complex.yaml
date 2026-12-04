@@ -138,27 +138,27 @@ extensions:
   health_check:
     endpoint: 0.0.0.0:13133
 processors:
-  attributes/exporter_name_fluentforward-test-output:
+  attributes/exporter_name_collector_fluentforward-test-output:
     actions:
     - action: insert
       key: exporter
       value: fluentforwardexporter/collector_fluentforward-test-output
-  attributes/exporter_name_loki-test-output:
+  attributes/exporter_name_collector_loki-test-output:
     actions:
     - action: insert
       key: exporter
       value: otlp_http/collector_loki-test-output
-  attributes/exporter_name_otlp-test-output:
+  attributes/exporter_name_collector_otlp-test-output:
     actions:
     - action: insert
       key: exporter
       value: otlp_grpc/collector_otlp-test-output
-  attributes/exporter_name_otlp-test-output-2:
+  attributes/exporter_name_collector_otlp-test-output-2:
     actions:
     - action: insert
       key: exporter
       value: otlp_grpc/collector_otlp-test-output-2
-  attributes/exporter_name_otlp-test-output-3:
+  attributes/exporter_name_collector_otlp-test-output-3:
     actions:
     - action: insert
       key: exporter
@@ -205,7 +205,7 @@ processors:
     - action: insert
       key: tenant
       value: example-tenant-b
-  batch/otlp-test-output:
+  batch/collector_otlp-test-output:
     metadata_cardinality_limit: 100
     metadata_keys:
     - key1
@@ -213,7 +213,7 @@ processors:
     send_batch_max_size: 4096
     send_batch_size: 512
     timeout: 5s
-  deltatocumulative: {}
+  delta_to_cumulative: {}
   filter/exclude:
     error_mode: ignore
     logs:
@@ -409,7 +409,7 @@ service:
       - bytes/exporter
       processors:
       - memory_limiter
-      - attributes/exporter_name_loki-test-output
+      - attributes/exporter_name_collector_loki-test-output
       receivers:
       - routing/subscription_example-tenant-a-ns_subscription-example-1_outputs
     logs/output_example-tenant-a-ns_subscription-example-1_collector_otlp-test-output:
@@ -419,8 +419,8 @@ service:
       - bytes/exporter
       processors:
       - memory_limiter
-      - attributes/exporter_name_otlp-test-output
-      - batch/otlp-test-output
+      - attributes/exporter_name_collector_otlp-test-output
+      - batch/collector_otlp-test-output
       receivers:
       - routing/subscription_example-tenant-a-ns_subscription-example-1_outputs
     logs/output_example-tenant-a-ns_subscription-example-2_collector_otlp-test-output-2:
@@ -430,7 +430,7 @@ service:
       - bytes/exporter
       processors:
       - memory_limiter
-      - attributes/exporter_name_otlp-test-output-2
+      - attributes/exporter_name_collector_otlp-test-output-2
       receivers:
       - routing/subscription_example-tenant-a-ns_subscription-example-2_outputs
     logs/output_example-tenant-b-ns_subscription-example-3_collector_fluentforward-test-output:
@@ -440,7 +440,7 @@ service:
       - bytes/exporter
       processors:
       - memory_limiter
-      - attributes/exporter_name_fluentforward-test-output
+      - attributes/exporter_name_collector_fluentforward-test-output
       receivers:
       - routing/subscription_example-tenant-b-ns_subscription-example-3_outputs
     logs/output_example-tenant-b-ns_subscription-example-3_collector_otlp-test-output-3:
@@ -450,7 +450,7 @@ service:
       - bytes/exporter
       processors:
       - memory_limiter
-      - attributes/exporter_name_otlp-test-output-3
+      - attributes/exporter_name_collector_otlp-test-output-3
       receivers:
       - routing/subscription_example-tenant-b-ns_subscription-example-3_outputs
     logs/tenant_example-tenant-a:
@@ -506,7 +506,7 @@ service:
       - prometheus/message_metrics_exporter
       processors:
       - memory_limiter
-      - deltatocumulative
+      - delta_to_cumulative
       - attributes/metricattributes
       receivers:
       - count/output_metrics
@@ -515,7 +515,7 @@ service:
       - prometheus/message_metrics_exporter
       processors:
       - memory_limiter
-      - deltatocumulative
+      - delta_to_cumulative
       - attributes/metricattributes
       receivers:
       - bytes/exporter
@@ -524,7 +524,7 @@ service:
       - prometheus/message_metrics_exporter
       processors:
       - memory_limiter
-      - deltatocumulative
+      - delta_to_cumulative
       - attributes/metricattributes
       receivers:
       - count/tenant_metrics

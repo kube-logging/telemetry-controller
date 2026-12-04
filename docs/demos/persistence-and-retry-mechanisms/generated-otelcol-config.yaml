@@ -80,12 +80,12 @@ extensions:
   health_check:
     endpoint: 0.0.0.0:13133
 processors:
-  attributes/exporter_name_output-db:
+  attributes/exporter_name_db_output-db:
     actions:
       - action: insert
         key: exporter
         value: otlp_grpc/db_output-db
-  attributes/exporter_name_output-web:
+  attributes/exporter_name_web_output-web:
     actions:
       - action: insert
         key: exporter
@@ -127,7 +127,7 @@ processors:
       - action: insert
         key: tenant
         value: tenant-web
-  deltatocumulative: {}
+  delta_to_cumulative: {}
   k8s_attributes:
     auth_type: serviceAccount
     extract:
@@ -294,7 +294,7 @@ service:
         - count/output_metrics
       processors:
         - memory_limiter
-        - attributes/exporter_name_output-db
+        - attributes/exporter_name_db_output-db
       receivers:
         - routing/subscription_db_sub-db_outputs
     logs/output_web_sub-web_web_output-web:
@@ -303,7 +303,7 @@ service:
         - count/output_metrics
       processors:
         - memory_limiter
-        - attributes/exporter_name_output-web
+        - attributes/exporter_name_web_output-web
       receivers:
         - routing/subscription_web_sub-web_outputs
     logs/tenant_tenant-db:
@@ -347,7 +347,7 @@ service:
         - prometheus/message_metrics_exporter
       processors:
         - memory_limiter
-        - deltatocumulative
+        - delta_to_cumulative
         - attributes/metricattributes
       receivers:
         - count/output_metrics
@@ -356,7 +356,7 @@ service:
         - prometheus/message_metrics_exporter
       processors:
         - memory_limiter
-        - deltatocumulative
+        - delta_to_cumulative
         - attributes/metricattributes
       receivers:
         - count/tenant_metrics

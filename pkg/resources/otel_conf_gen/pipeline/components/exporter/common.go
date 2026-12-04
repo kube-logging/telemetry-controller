@@ -15,6 +15,9 @@
 package exporter
 
 import (
+	"math"
+	"strconv"
+
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 )
 
@@ -108,10 +111,10 @@ type backOffWrapper struct {
 
 	// RandomizationFactor is a random factor used to calculate next backoffs
 	// Randomized interval = RetryInterval * (1 ± RandomizationFactor)
-	RandomizationFactor *string `json:"randomization_factor,omitempty"`
+	RandomizationFactor *float64 `json:"randomization_factor,omitempty"`
 
 	// Multiplier is the value multiplied by the backoff interval bounds
-	Multiplier *string `json:"multiplier,omitempty"`
+	Multiplier *float64 `json:"multiplier,omitempty"`
 
 	// MaxInterval is the upper bound on backoff interval. Once this value is reached the delay between
 	// consecutive retries will always be `MaxInterval`.
@@ -123,6 +126,21 @@ type backOffWrapper struct {
 	MaxElapsedTime *string `json:"max_elapsed_time,omitempty"`
 }
 
+// factorFromString leaves a value the collector cannot use to the collector's default: Helm does not update CRDs, so the Output CRD may not have rejected it.
+func factorFromString(value *string, maximum float64) *float64 {
+	if value == nil {
+		return nil
+	}
+
+	factor, err := strconv.ParseFloat(*value, 64)
+	inCollectorRange := factor >= 0 && factor <= maximum
+	if err != nil || !inCollectorRange {
+		return nil
+	}
+
+	return &factor
+}
+
 func (b *backOffWrapper) setDefaultBackOffConfig(apiBackOffConfig *v1alpha1.BackOffConfig) {
 	b.Enabled = new(true)
 	b.MaxElapsedTime = new("0s")
@@ -131,12 +149,8 @@ func (b *backOffWrapper) setDefaultBackOffConfig(apiBackOffConfig *v1alpha1.Back
 		if apiBackOffConfig.InitialInterval != nil {
 			b.InitialInterval = apiBackOffConfig.InitialInterval
 		}
-		if apiBackOffConfig.RandomizationFactor != nil {
-			b.RandomizationFactor = apiBackOffConfig.RandomizationFactor
-		}
-		if apiBackOffConfig.Multiplier != nil {
-			b.Multiplier = apiBackOffConfig.Multiplier
-		}
+		b.RandomizationFactor = factorFromString(apiBackOffConfig.RandomizationFactor, 1)
+		b.Multiplier = factorFromString(apiBackOffConfig.Multiplier, math.MaxFloat64)
 		if apiBackOffConfig.MaxInterval != nil {
 			b.MaxInterval = apiBackOffConfig.MaxInterval
 		}

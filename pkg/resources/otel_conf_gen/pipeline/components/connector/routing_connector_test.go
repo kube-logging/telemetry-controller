@@ -47,6 +47,66 @@ func TestRoutingConnectorErrorMode(t *testing.T) {
 	}
 }
 
+func TestTenantRoutingTableOrder(t *testing.T) {
+	type subscription struct{ namespace, name, condition string }
+
+	tests := map[string]struct {
+		subscriptions []subscription
+		want          []RoutingConnectorTableItem
+	}{
+		"entries follow the subscriptions sorted by namespace and name": {
+			subscriptions: []subscription{
+				{"ns-b", "a", "1"}, {"ns-a", "c", "2"}, {"ns-a", "b", "3"}, {"ns-a", "a", "4"}, {"ns-b", "b", "0"},
+			},
+			want: []RoutingConnectorTableItem{
+				{Condition: "4", Pipelines: []string{"logs/tenant_t_subscription_ns-a_a"}},
+				{Condition: "3", Pipelines: []string{"logs/tenant_t_subscription_ns-a_b"}},
+				{Condition: "2", Pipelines: []string{"logs/tenant_t_subscription_ns-a_c"}},
+				{Condition: "1", Pipelines: []string{"logs/tenant_t_subscription_ns-b_a"}},
+				{Condition: "0", Pipelines: []string{"logs/tenant_t_subscription_ns-b_b"}},
+			},
+		},
+		"a namespace comes before a longer namespace that starts with it": {
+			subscriptions: []subscription{
+				{"team-a", "a", "1"}, {"team", "z", "2"},
+			},
+			want: []RoutingConnectorTableItem{
+				{Condition: "2", Pipelines: []string{"logs/tenant_t_subscription_team_z"}},
+				{Condition: "1", Pipelines: []string{"logs/tenant_t_subscription_team-a_a"}},
+			},
+		},
+		"subscriptions with one condition share the entry of the first of them": {
+			subscriptions: []subscription{
+				{"ns-a", "a", "shared"}, {"ns-a", "b", "other"}, {"ns-a", "c", "shared"},
+			},
+			want: []RoutingConnectorTableItem{
+				{Condition: "shared", Pipelines: []string{"logs/tenant_t_subscription_ns-a_a", "logs/tenant_t_subscription_ns-a_c"}},
+				{Condition: "other", Pipelines: []string{"logs/tenant_t_subscription_ns-a_b"}},
+			},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			var refs []v1alpha1.NamespacedName
+			subscriptions := map[v1alpha1.NamespacedName]v1alpha1.Subscription{}
+			for _, s := range tt.subscriptions {
+				ref := v1alpha1.NamespacedName{Namespace: s.namespace, Name: s.name}
+				refs = append(refs, ref)
+				subscriptions[ref] = v1alpha1.Subscription{
+					Namespace: s.namespace,
+					Name:      s.name,
+					Spec:      v1alpha1.SubscriptionSpec{Condition: s.condition},
+				}
+			}
+
+			rc := GenerateRoutingConnectorForTenantsSubscriptions("t", v1alpha1.RouteConfig{}, refs, subscriptions)
+
+			assert.Equal(t, tt.want, rc.Table)
+		})
+	}
+}
+
 func TestGenerateRoutingConnectorForSubscriptionsOutputs(t *testing.T) {
 	tests := []struct {
 		name            string

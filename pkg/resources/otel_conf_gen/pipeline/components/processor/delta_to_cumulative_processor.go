@@ -16,7 +16,7 @@ package processor
 
 import "time"
 
-const DefaultDeltaToCumulativeProcessorID = "deltatocumulative"
+const DefaultDeltaToCumulativeProcessorID = "delta_to_cumulative"
 
 type DeltaToCumulativeConfig struct {
 	MaxStale   time.Duration `json:"max_stale,omitempty"`

@@ -140,6 +140,7 @@ spec:
                           InitialInterval the time to wait after the first failure before retrying.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_elapsed_time:
                         description: |-
@@ -148,21 +149,27 @@ spec:
                           Default value is 0 to ensure that the data is never discarded.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_interval:
                         description: |-
                           MaxInterval is the upper bound on backoff interval. Once this value is reached the delay between
                           consecutive retries will always be `MaxInterval`. See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       multiplier:
-                        description: Multiplier is the value multiplied by the backoff
-                          interval bounds
+                        description: |-
+                          Multiplier is the value multiplied by the backoff interval bounds
+                          It is a number that is not negative.
+                        pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       randomization_factor:
                         description: |-
                           RandomizationFactor is a random factor used to calculate next backoffs
                           Randomized interval = RetryInterval * (1 ± RandomizationFactor)
+                          It is a number from 0 to 1.
+                        pattern: ^(0(\.[0-9]+)?|1(\.0+)?)$
                         type: string
                     type: object
                   s3uploader:
@@ -207,6 +214,7 @@ spec:
                           RetryMaxBackoff is the maximum backoff delay for the S3 client.
                           See time.ParseDuration for valid values. Default: 20s.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       retry_mode:
                         description: |-
@@ -272,6 +280,7 @@ spec:
                               FlushTimeout is the time after which a batch is sent regardless of size.
                               Must be non-zero. Default: 200ms.
                             format: duration
+                            pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
                           max_size:
                             description: 'MaxSize is the maximum batch size; enables
@@ -333,6 +342,7 @@ spec:
                       Timeout is the timeout for every attempt to send data to the backend.
                       A zero timeout means no timeout. See time.ParseDuration for valid values.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                 type: object
               batch:
@@ -379,6 +389,7 @@ spec:
                       Timeout sets the time after which a batch will be sent regardless of size.
                       When this is set to zero, batched data will be sent immediately.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                 type: object
               elasticsearch:
@@ -397,6 +408,8 @@ spec:
                     properties:
                       interval:
                         description: Interval to refresh node list. Set to 0 to disable.
+                        format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       on_start:
                         description: OnStart queries ES for nodes on startup.
@@ -424,6 +437,8 @@ spec:
                         type: integer
                       interval:
                         description: Interval between flushes.
+                        format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                     type: object
                   logs_index:
@@ -467,10 +482,14 @@ spec:
                       initial_interval:
                         description: 'InitialInterval before first retry. Default:
                           100ms.'
+                        format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_interval:
                         description: 'MaxInterval upper bound on retry delay. Default:
                           1m.'
+                        format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_retries:
                         description: 'MaxRetries is the number of retries. Default:
@@ -495,6 +514,7 @@ spec:
                               FlushTimeout is the time after which a batch is sent regardless of size.
                               Must be non-zero. Default: 200ms.
                             format: duration
+                            pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
                           max_size:
                             description: 'MaxSize is the maximum batch size; enables
@@ -626,6 +646,7 @@ spec:
                           ReloadInterval specifies the duration after which the certificate will be reloaded.
                           If not set, it will never be reloaded (optional). See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       server_name_override:
                         description: |-
@@ -668,6 +689,7 @@ spec:
                       FlushInterval is the duration between flushes.
                       See time.ParseDuration for valid values.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                   format:
                     type: string
@@ -683,6 +705,7 @@ spec:
                         description: |-
                           MaxOpenFiles specifies the maximum number of open file descriptors for the output files.
                           The default is 100.
+                        minimum: 0
                         type: integer
                       resource_attribute:
                         description: |-
@@ -712,6 +735,7 @@ spec:
                         description: |-
                           MaxBackups is the maximum number of old log files to retain. The default
                           is to 100 files.
+                        minimum: 0
                         type: integer
                       max_days:
                         description: |-
@@ -720,11 +744,13 @@ spec:
                           hours and may not exactly correspond to calendar days due to daylight
                           savings, leap seconds, etc. The default is not to remove old log files
                           based on age.
+                        minimum: 0
                         type: integer
                       max_megabytes:
                         description: |-
                           MaxMegabytes is the maximum size in megabytes of the file before it gets
                           rotated. It defaults to 100 megabytes.
+                        minimum: 0
                         type: integer
                     type: object
                 type: object
@@ -737,6 +763,7 @@ spec:
                   connection_timeout:
                     description: Connection Timeout parameter configures `net.Dialer`.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                   default_labels_enabled:
                     additionalProperties:
@@ -783,6 +810,7 @@ spec:
                           InitialInterval the time to wait after the first failure before retrying.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_elapsed_time:
                         description: |-
@@ -791,21 +819,27 @@ spec:
                           Default value is 0 to ensure that the data is never discarded.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_interval:
                         description: |-
                           MaxInterval is the upper bound on backoff interval. Once this value is reached the delay between
                           consecutive retries will always be `MaxInterval`. See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       multiplier:
-                        description: Multiplier is the value multiplied by the backoff
-                          interval bounds
+                        description: |-
+                          Multiplier is the value multiplied by the backoff interval bounds
+                          It is a number that is not negative.
+                        pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       randomization_factor:
                         description: |-
                           RandomizationFactor is a random factor used to calculate next backoffs
                           Randomized interval = RetryInterval * (1 ± RandomizationFactor)
+                          It is a number from 0 to 1.
+                        pattern: ^(0(\.[0-9]+)?|1(\.0+)?)$
                         type: string
                     type: object
                   sending_queue:
@@ -821,6 +855,7 @@ spec:
                               FlushTimeout is the time after which a batch is sent regardless of size.
                               Must be non-zero. Default: 200ms.
                             format: duration
+                            pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
                           max_size:
                             description: 'MaxSize is the maximum batch size; enables
@@ -959,6 +994,7 @@ spec:
                           ReloadInterval specifies the duration after which the certificate will be reloaded.
                           If not set, it will never be reloaded (optional). See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       server_name_override:
                         description: |-
@@ -1020,12 +1056,14 @@ spec:
                           Time is the duration of inactivity after which the client pings the server.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       timeout:
                         description: |-
                           Timeout is the duration to wait for the ping ack before assuming the connection is dead.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                     type: object
                   read_buffer_size:
@@ -1043,6 +1081,7 @@ spec:
                           InitialInterval the time to wait after the first failure before retrying.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_elapsed_time:
                         description: |-
@@ -1051,21 +1090,27 @@ spec:
                           Default value is 0 to ensure that the data is never discarded.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_interval:
                         description: |-
                           MaxInterval is the upper bound on backoff interval. Once this value is reached the delay between
                           consecutive retries will always be `MaxInterval`. See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       multiplier:
-                        description: Multiplier is the value multiplied by the backoff
-                          interval bounds
+                        description: |-
+                          Multiplier is the value multiplied by the backoff interval bounds
+                          It is a number that is not negative.
+                        pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       randomization_factor:
                         description: |-
                           RandomizationFactor is a random factor used to calculate next backoffs
                           Randomized interval = RetryInterval * (1 ± RandomizationFactor)
+                          It is a number from 0 to 1.
+                        pattern: ^(0(\.[0-9]+)?|1(\.0+)?)$
                         type: string
                     type: object
                   sending_queue:
@@ -1081,6 +1126,7 @@ spec:
                               FlushTimeout is the time after which a batch is sent regardless of size.
                               Must be non-zero. Default: 200ms.
                             format: duration
+                            pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
                           max_size:
                             description: 'MaxSize is the maximum batch size; enables
@@ -1142,6 +1188,7 @@ spec:
                       Timeout is the timeout for every attempt to send data to the backend.
                       A zero timeout means no timeout. See time.ParseDuration for valid values.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                   tls:
                     description: TLSSetting struct exposes TLS client configuration.
@@ -1218,6 +1265,7 @@ spec:
                           ReloadInterval specifies the duration after which the certificate will be reloaded.
                           If not set, it will never be reloaded (optional). See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       server_name_override:
                         description: |-
@@ -1300,18 +1348,21 @@ spec:
                       HTTP2PingTimeout if there's no response to the ping within the configured value, the connection will be closed.
                       If not set or set to 0, it defaults to 15s. See time.ParseDuration for valid values.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                   http2_read_idle_timeout:
                     description: |-
                       HTTP2ReadIdleTimeout if the connection has been idle for the configured value send a ping frame for health check.
                       0s means no health check will be performed. See time.ParseDuration for valid values.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                   idle_conn_timeout:
                     description: |-
                       IdleConnTimeout is the maximum amount of time a connection will remain open before closing itself.
                       By default, it is set to [http.DefaultTransport.IdleConnTimeout]. See time.ParseDuration for valid values.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                   max_conns_per_host:
                     description: |-
@@ -1347,6 +1398,7 @@ spec:
                           InitialInterval the time to wait after the first failure before retrying.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_elapsed_time:
                         description: |-
@@ -1355,21 +1407,27 @@ spec:
                           Default value is 0 to ensure that the data is never discarded.
                           See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       max_interval:
                         description: |-
                           MaxInterval is the upper bound on backoff interval. Once this value is reached the delay between
                           consecutive retries will always be `MaxInterval`. See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       multiplier:
-                        description: Multiplier is the value multiplied by the backoff
-                          interval bounds
+                        description: |-
+                          Multiplier is the value multiplied by the backoff interval bounds
+                          It is a number that is not negative.
+                        pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       randomization_factor:
                         description: |-
                           RandomizationFactor is a random factor used to calculate next backoffs
                           Randomized interval = RetryInterval * (1 ± RandomizationFactor)
+                          It is a number from 0 to 1.
+                        pattern: ^(0(\.[0-9]+)?|1(\.0+)?)$
                         type: string
                     type: object
                   sending_queue:
@@ -1385,6 +1443,7 @@ spec:
                               FlushTimeout is the time after which a batch is sent regardless of size.
                               Must be non-zero. Default: 200ms.
                             format: duration
+                            pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                             type: string
                           max_size:
                             description: 'MaxSize is the maximum batch size; enables
@@ -1446,6 +1505,7 @@ spec:
                       Timeout parameter configures `http.Client.Timeout`.
                       Default is 0 (unlimited). See time.ParseDuration for valid values.
                     format: duration
+                    pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                     type: string
                   tls:
                     description: TLSSetting struct exposes TLS client configuration.
@@ -1522,6 +1582,7 @@ spec:
                           ReloadInterval specifies the duration after which the certificate will be reloaded.
                           If not set, it will never be reloaded (optional). See time.ParseDuration for valid values.
                         format: duration
+                        pattern: ^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$
                         type: string
                       server_name_override:
                         description: |-

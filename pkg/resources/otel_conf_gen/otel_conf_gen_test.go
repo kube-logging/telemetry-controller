@@ -485,17 +485,17 @@ func TestOtelColConfigInput_generateNamedPipelines(t *testing.T) {
 				),
 				"metrics/output": pipeline.GeneratePipeline(
 					[]string{"count/output_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 				"metrics/output_bytes": pipeline.GeneratePipeline(
 					[]string{"bytes/exporter"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 				"metrics/tenant": pipeline.GeneratePipeline(
 					[]string{"count/tenant_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 			},
@@ -533,12 +533,12 @@ func TestOtelColConfigInput_generateNamedPipelines(t *testing.T) {
 				),
 				"metrics/output": pipeline.GeneratePipeline(
 					[]string{"count/output_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 				"metrics/tenant": pipeline.GeneratePipeline(
 					[]string{"count/tenant_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 			},
@@ -735,17 +735,17 @@ func TestOtelColConfigInput_generateNamedPipelines(t *testing.T) {
 				},
 				"metrics/output": {
 					Receivers:  []string{"count/output_metrics"},
-					Processors: []string{"deltatocumulative", "attributes/metricattributes"},
+					Processors: []string{"delta_to_cumulative", "attributes/metricattributes"},
 					Exporters:  []string{"prometheus/message_metrics_exporter"},
 				},
 				"metrics/output_bytes": {
 					Receivers:  []string{"bytes/exporter"},
-					Processors: []string{"deltatocumulative", "attributes/metricattributes"},
+					Processors: []string{"delta_to_cumulative", "attributes/metricattributes"},
 					Exporters:  []string{"prometheus/message_metrics_exporter"},
 				},
 				"metrics/tenant": {
 					Receivers:  []string{"count/tenant_metrics"},
-					Processors: []string{"deltatocumulative", "attributes/metricattributes"},
+					Processors: []string{"delta_to_cumulative", "attributes/metricattributes"},
 					Exporters:  []string{"prometheus/message_metrics_exporter"},
 				},
 			},
@@ -846,7 +846,7 @@ func TestTransformFlattenLogs(t *testing.T) {
 
 func TestFlattenGateIgnoresOtherProcessorsNamedTransform(t *testing.T) {
 	cfg := otelv1beta1.Config{Processors: &otelv1beta1.AnyConfig{Object: map[string]any{
-		"attributes/exporter_name_transform": processor.GenerateOutputExporterNameProcessor("otlp_grpc/default_transform"),
+		processor.OutputExporterNameProcessorID(v1alpha1.NamespacedName{Namespace: "default", Name: "transform"}): processor.GenerateOutputExporterNameProcessor("otlp_grpc/default_transform"),
 	}}}
 
 	assert.NotContains(t, generatedFeatureGates(&cfg), "transform.flatten.logs")

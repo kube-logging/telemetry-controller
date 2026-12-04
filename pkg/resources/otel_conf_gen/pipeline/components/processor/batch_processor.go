@@ -14,11 +14,22 @@
 
 package processor
 
-import "github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
+import (
+	"fmt"
+
+	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
+)
+
+// OutputBatchProcessorID carries the namespace because Output names repeat across tenants.
+func OutputBatchProcessorID(output v1alpha1.NamespacedName) string {
+	return fmt.Sprintf("batch/%s_%s", output.Namespace, output.Name)
+}
 
 func GenerateBatchProcessorForOutput(batch v1alpha1.Batch) map[string]any {
 	batchResult := make(map[string]any)
-	batchResult["timeout"] = batch.Timeout
+	if batch.Timeout != "" {
+		batchResult["timeout"] = batch.Timeout
+	}
 	if batch.SendBatchSize != 0 {
 		batchResult["send_batch_size"] = batch.SendBatchSize
 	}

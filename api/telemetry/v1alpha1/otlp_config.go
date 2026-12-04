@@ -22,6 +22,7 @@ import (
 // TimeoutSettings for timeout. The timeout applies to individual attempts to send data to the backend.
 type TimeoutSettings struct {
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// Timeout is the timeout for every attempt to send data to the backend.
 	// A zero timeout means no timeout. See time.ParseDuration for valid values.
@@ -34,6 +35,7 @@ type QueueBatch struct {
 	// FlushTimeout is the time after which a batch is sent regardless of size.
 	// Must be non-zero. Default: 200ms.
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 	FlushTimeout string `json:"flush_timeout,omitempty"`
 
 	// MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192.
@@ -84,25 +86,34 @@ type QueueSettings struct {
 // The current supported strategy is exponential backoff.
 type BackOffConfig struct {
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// InitialInterval the time to wait after the first failure before retrying.
 	// See time.ParseDuration for valid values.
 	InitialInterval *string `json:"initial_interval,omitempty"`
 
+	// +kubebuilder:validation:Pattern=`^(0(\.[0-9]+)?|1(\.0+)?)$`
+
 	// RandomizationFactor is a random factor used to calculate next backoffs
 	// Randomized interval = RetryInterval * (1 ± RandomizationFactor)
+	// It is a number from 0 to 1.
 	RandomizationFactor *string `json:"randomization_factor,omitempty"`
 
+	// +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)?$`
+
 	// Multiplier is the value multiplied by the backoff interval bounds
+	// It is a number that is not negative.
 	Multiplier *string `json:"multiplier,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// MaxInterval is the upper bound on backoff interval. Once this value is reached the delay between
 	// consecutive retries will always be `MaxInterval`. See time.ParseDuration for valid values.
 	MaxInterval *string `json:"max_interval,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// MaxElapsedTime is the maximum amount of time (including retries) spent trying to send a request/batch.
 	// Once this value is reached, the data is discarded. If set to 0, the retries are never stopped.
@@ -116,12 +127,14 @@ type BackOffConfig struct {
 // https://godoc.org/google.golang.org/grpc/keepalive#ClientParameters
 type KeepaliveClientConfig struct {
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// Time is the duration of inactivity after which the client pings the server.
 	// See time.ParseDuration for valid values.
 	Time *string `json:"time,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// Timeout is the duration to wait for the ping ack before assuming the connection is dead.
 	// See time.ParseDuration for valid values.
@@ -240,6 +253,7 @@ type TLSSetting struct {
 	CipherSuites []string `json:"cipher_suites,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// ReloadInterval specifies the duration after which the certificate will be reloaded.
 	// If not set, it will never be reloaded (optional). See time.ParseDuration for valid values.
@@ -286,6 +300,7 @@ type HTTPClientConfig struct {
 	WriteBufferSize *int `json:"write_buffer_size,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// Timeout parameter configures `http.Client.Timeout`.
 	// Default is 0 (unlimited). See time.ParseDuration for valid values.
@@ -319,6 +334,7 @@ type HTTPClientConfig struct {
 	MaxConnsPerHost *int `json:"max_conns_per_host,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// IdleConnTimeout is the maximum amount of time a connection will remain open before closing itself.
 	// By default, it is set to [http.DefaultTransport.IdleConnTimeout]. See time.ParseDuration for valid values.
@@ -336,12 +352,14 @@ type HTTPClientConfig struct {
 	// https://github.com/golang/go/issues/59690
 	// https://github.com/golang/go/issues/36026
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// HTTP2ReadIdleTimeout if the connection has been idle for the configured value send a ping frame for health check.
 	// 0s means no health check will be performed. See time.ParseDuration for valid values.
 	HTTP2ReadIdleTimeout *string `json:"http2_read_idle_timeout,omitempty"`
 
 	// +kubebuilder:validation:Format=duration
+	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 
 	// HTTP2PingTimeout if there's no response to the ping within the configured value, the connection will be closed.
 	// If not set or set to 0, it defaults to 15s. See time.ParseDuration for valid values.
