@@ -37,11 +37,37 @@ type ElasticsearchWrapper struct {
 }
 
 func (w *ElasticsearchWrapper) mapToElasticsearchWrapper(apiConfig *v1alpha1.Elasticsearch) {
-	w.Elasticsearch = apiConfig
+	// The collector no longer accepts mapping::mode, flush and num_workers.
+	emitted := *apiConfig
+	emitted.Mapping, emitted.Flush, emitted.NumWorkers = nil, nil, nil
+	w.Elasticsearch = &emitted
 
 	w.Retry = setDefaultElasticsearchRetry(apiConfig.Retry)
 	w.QueueConfig = &queueWrapper{}
 	w.QueueConfig.setDefaultQueueSettings(apiConfig.QueueConfig)
+	w.QueueConfig.applyRemovedElasticsearchSettings(apiConfig.NumWorkers, apiConfig.Flush)
+}
+
+// applyRemovedElasticsearchSettings maps num_workers and flush onto the queue the way the collector did before it removed them.
+func (q *queueWrapper) applyRemovedElasticsearchSettings(numWorkers *int, flush *v1alpha1.ElasticsearchFlush) {
+	if q.NumConsumers == nil {
+		q.NumConsumers = numWorkers
+	}
+
+	if flush == nil || (flush.Interval == nil && flush.Bytes == nil) {
+		return
+	}
+	batch := queueBatchWrapper{}
+	if q.Batch != nil {
+		batch = *q.Batch
+	}
+	if batch.FlushTimeout == "" && flush.Interval != nil {
+		batch.FlushTimeout = *flush.Interval
+	}
+	if batch.MaxSize == nil {
+		batch.MaxSize = flush.Bytes
+	}
+	q.Batch = &batch
 }
 
 func setDefaultElasticsearchRetry(apiRetry *v1alpha1.ElasticsearchRetry) *v1alpha1.ElasticsearchRetry {

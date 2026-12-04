@@ -243,19 +243,19 @@ type Elasticsearch struct {
 	// TracesIndex is the static index/data stream for traces.
 	TracesIndex *string `json:"traces_index,omitempty"`
 
-	// Mapping configures document mapping.
+	// Mapping is ignored. The collector dropped mapping::mode and writes documents in the otel mapping mode.
 	Mapping *ElasticsearchMapping `json:"mapping,omitempty"`
 
 	// Retry settings for bulk indexing.
 	Retry *ElasticsearchRetry `json:"retry,omitempty"`
 
-	// Flush settings for bulk indexing.
+	// Flush is applied as sending_queue.batch: interval as flush_timeout, bytes as max_size. Explicit batch settings win.
 	Flush *ElasticsearchFlush `json:"flush,omitempty"`
 
 	// QueueConfig for the sending queue.
 	QueueConfig *QueueSettings `json:"sending_queue,omitempty"`
 
-	// NumWorkers is the number of workers for bulk indexing.
+	// NumWorkers is applied as sending_queue.num_consumers unless that is set.
 	NumWorkers *int `json:"num_workers,omitempty"`
 
 	// TLSSetting for TLS configuration.
@@ -272,7 +272,7 @@ type Elasticsearch struct {
 type ElasticsearchMapping struct {
 	// +kubebuilder:validation:Enum:=none;ecs;otel;raw;bodymap
 
-	// Mode is the document mapping mode: "none", "ecs", "otel", "raw", "bodymap".
+	// Mode is ignored, see Elasticsearch.Mapping.
 	Mode *string `json:"mode,omitempty"`
 }
 

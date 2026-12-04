@@ -55,8 +55,6 @@ spec:
     endpoint: https://elasticsearch-master.elasticsearch.svc.cluster.local:9200
     tls:
       insecure_skip_verify: true
-    mapping:
-      mode: ecs
   authentication:
     basicAuth:
       secretRef:
