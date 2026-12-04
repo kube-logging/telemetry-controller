@@ -36,11 +36,11 @@ type Batch struct {
 	Timeout string `json:"timeout,omitempty"`
 
 	// SendBatchSize is the size of a batch which after hit, will trigger it to be sent.
-	// When this is set to zero, the batch size is ignored and data will be sent immediately
-	// subject to only send_batch_max_size.
+	// When it is not set and SendBatchMaxSize is below the collector's default of 8192,
+	// SendBatchSize takes the value of SendBatchMaxSize.
 	SendBatchSize uint32 `json:"send_batch_size,omitempty"`
 
-	// SendBatchMaxSize is the maximum size of a batch. It must be larger than SendBatchSize.
+	// SendBatchMaxSize is the maximum size of a batch. It must not be smaller than SendBatchSize.
 	// Larger batches are split into smaller units.
 	// Default value is 0, that means no maximum size.
 	SendBatchMaxSize uint32 `json:"send_batch_max_size,omitempty"`

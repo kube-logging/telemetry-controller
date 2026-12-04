@@ -53,6 +53,7 @@ func (w *ElasticsearchWrapper) mapToElasticsearchWrapper(apiConfig *v1alpha1.Ela
 	w.QueueConfig = &queueWrapper{}
 	w.QueueConfig.setDefaultQueueSettings(apiConfig.QueueConfig)
 	w.QueueConfig.applyRemovedElasticsearchSettings(apiConfig.NumWorkers, apiConfig.Flush)
+	w.QueueConfig.fitUnsetBatchSize(elasticsearchDefaultBatchSizes)
 }
 
 // applyRemovedElasticsearchSettings maps num_workers and flush onto the queue the way the collector did before it removed them.
@@ -71,7 +72,9 @@ func (q *queueWrapper) applyRemovedElasticsearchSettings(numWorkers *int, flush 
 	if batch.FlushTimeout == "" && flush.Interval != nil {
 		batch.FlushTimeout = *flush.Interval
 	}
-	if batch.MaxSize == nil {
+	// The batch settings of the Output win, so a flush.bytes below its min_size is not applied.
+	belowMinSize := batch.MinSize != nil && flush.Bytes != nil && *flush.Bytes < *batch.MinSize
+	if batch.MaxSize == nil && !belowMinSize {
 		batch.MaxSize = flush.Bytes
 	}
 	q.Batch = &batch

@@ -15,6 +15,9 @@
 package exporter
 
 import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
@@ -37,4 +40,29 @@ func relationsWithOutput(spec v1alpha1.OutputSpec) components.ResourceRelations 
 		TenantSubscriptionMap: map[string][]v1alpha1.NamespacedName{testTenantName: {subscription}},
 		SubscriptionOutputMap: map[v1alpha1.NamespacedName][]v1alpha1.NamespacedName{subscription: {output}},
 	}
+}
+
+// generatedExporter returns the exporter config generated for the Output default/out.
+func generatedExporter(t *testing.T, spec v1alpha1.OutputSpec) map[string]any {
+	t.Helper()
+
+	relations := relationsWithOutput(spec)
+	var exporters map[string]any
+	switch {
+	case spec.OTLPGRPC != nil:
+		exporters = GenerateOTLPGRPCExporters(t.Context(), relations)
+	case spec.Elasticsearch != nil:
+		exporters = GenerateElasticsearchExporters(t.Context(), relations)
+	default:
+		t.Fatal("generatedExporter has no generator for this output type")
+	}
+	require.Len(t, exporters, 1)
+
+	for _, config := range exporters {
+		generated, isMap := config.(map[string]any)
+		require.True(t, isMap)
+		return generated
+	}
+
+	return nil
 }

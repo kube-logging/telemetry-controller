@@ -25,10 +25,17 @@ func OutputBatchProcessorID(output v1alpha1.NamespacedName) string {
 	return fmt.Sprintf("batch/%s_%s", output.Namespace, output.Name)
 }
 
+// The collector's default send_batch_size, measured with `validate` on the collector binary.
+const defaultSendBatchSize = 8192
+
 func GenerateBatchProcessorForOutput(batch v1alpha1.Batch) map[string]any {
 	batchResult := make(map[string]any)
 	if batch.Timeout != "" {
 		batchResult["timeout"] = batch.Timeout
+	}
+	// The collector rejects a send_batch_max_size below send_batch_size, and an unset send_batch_size takes the collector's default.
+	if batch.SendBatchSize == 0 && batch.SendBatchMaxSize != 0 && batch.SendBatchMaxSize < defaultSendBatchSize {
+		batch.SendBatchSize = batch.SendBatchMaxSize
 	}
 	if batch.SendBatchSize != 0 {
 		batchResult["send_batch_size"] = batch.SendBatchSize

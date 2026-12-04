@@ -38,10 +38,12 @@ type QueueBatch struct {
 	// +kubebuilder:validation:Pattern=`^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$`
 	FlushTimeout string `json:"flush_timeout,omitempty"`
 
-	// MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192.
+	// MinSize is the minimum number of items/bytes before a batch is sent. Default: 8192, or 1000000 for Elasticsearch.
+	// When it is not set and MaxSize is below the default, MinSize takes the value of MaxSize.
 	MinSize *int `json:"min_size,omitempty"`
 
-	// MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit).
+	// MaxSize is the maximum batch size; enables splitting. Default: 0 (no limit), or 5000000 for Elasticsearch.
+	// When it is not set and MinSize is above the default, MaxSize takes the value of MinSize.
 	MaxSize *int `json:"max_size,omitempty"`
 
 	// Sizer defines how batch size is measured: "items" (default) or "bytes".
