@@ -21,7 +21,31 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
 )
+
+func TestRoutingConnectorErrorMode(t *testing.T) {
+	tests := map[string]struct {
+		routeConfig v1alpha1.RouteConfig
+		want        components.ErrorMode
+	}{
+		"an unset error mode stays propagate": {
+			routeConfig: v1alpha1.RouteConfig{},
+			want:        components.ErrorModePropagate,
+		},
+		"the tenant's error mode wins": {
+			routeConfig: v1alpha1.RouteConfig{ErrorMode: "ignore"},
+			want:        components.ErrorModeIgnore,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			rc := GenerateRoutingConnectorForTenantsSubscriptions("tenant", tt.routeConfig, nil, nil)
+			assert.Equal(t, tt.want, rc.ErrorMode)
+		})
+	}
+}
 
 func TestGenerateRoutingConnectorForSubscriptionsOutputs(t *testing.T) {
 	tests := []struct {
@@ -40,7 +64,8 @@ func TestGenerateRoutingConnectorForSubscriptionsOutputs(t *testing.T) {
 				{Namespace: "ns1", Name: "out1"},
 			},
 			expectedRC: RoutingConnector{
-				Name: "routing/subscription_ns1_sub1_outputs",
+				Name:      "routing/subscription_ns1_sub1_outputs",
+				ErrorMode: components.ErrorModePropagate,
 				Table: []RoutingConnectorTableItem{
 					{
 						Condition: "true",
@@ -73,7 +98,8 @@ func TestGenerateRoutingConnectorForBridge(t *testing.T) {
 				},
 			},
 			expectedRC: RoutingConnector{
-				Name: "routing/bridge_",
+				Name:      "routing/bridge_",
+				ErrorMode: components.ErrorModePropagate,
 				Table: []RoutingConnectorTableItem{
 					{
 						Condition: `attributes["X-Tenant"] == "telemetry-controller-system"`,

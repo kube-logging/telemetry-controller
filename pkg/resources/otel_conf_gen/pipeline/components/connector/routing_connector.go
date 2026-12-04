@@ -47,10 +47,16 @@ func (rc *RoutingConnector) populateRoutingConnectorTable(seenConditionsPipeline
 }
 
 func newRoutingConnector(name string, tenantRouteConfig v1alpha1.RouteConfig) RoutingConnector {
+	// The collector's own default is now ignore; the Tenant API documents propagate.
+	errorMode := components.ErrorModePropagate
+	if tenantRouteConfig.ErrorMode != "" {
+		errorMode = components.ErrorMode(tenantRouteConfig.ErrorMode)
+	}
+
 	return RoutingConnector{
 		Name:             name,
 		DefaultPipelines: tenantRouteConfig.DefaultPipelines,
-		ErrorMode:        components.ErrorMode(tenantRouteConfig.ErrorMode),
+		ErrorMode:        errorMode,
 	}
 }
 

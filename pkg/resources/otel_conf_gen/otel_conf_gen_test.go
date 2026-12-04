@@ -422,7 +422,8 @@ func TestOtelColConfigInput_generateRoutingConnectorForTenantsSubscription(t *te
 				},
 			},
 			want: connector.RoutingConnector{
-				Name: "routing/tenant_tenantA_subscriptions",
+				Name:      "routing/tenant_tenantA_subscriptions",
+				ErrorMode: components.ErrorModePropagate,
 				Table: []connector.RoutingConnectorTableItem{
 					{
 						Condition: "true",
