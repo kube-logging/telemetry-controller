@@ -415,7 +415,9 @@ spec:
                       type: string
                     type: array
                   flush:
-                    description: Flush settings for bulk indexing.
+                    description: 'Flush is applied as sending_queue.batch: interval
+                      as flush_timeout, bytes as max_size. Explicit batch settings
+                      win.'
                     properties:
                       bytes:
                         description: Bytes threshold to trigger a flush.
@@ -428,11 +430,11 @@ spec:
                     description: LogsIndex is the static index/data stream for logs.
                     type: string
                   mapping:
-                    description: Mapping configures document mapping.
+                    description: Mapping is ignored. The collector dropped mapping::mode
+                      and writes documents in the otel mapping mode.
                     properties:
                       mode:
-                        description: 'Mode is the document mapping mode: "none", "ecs",
-                          "otel", "raw", "bodymap".'
+                        description: Mode is ignored, see Elasticsearch.Mapping.
                         enum:
                         - none
                         - ecs
@@ -446,7 +448,8 @@ spec:
                       metrics.
                     type: string
                   num_workers:
-                    description: NumWorkers is the number of workers for bulk indexing.
+                    description: NumWorkers is applied as sending_queue.num_consumers
+                      unless that is set.
                     type: integer
                   password:
                     description: Password for HTTP Basic Authentication.
