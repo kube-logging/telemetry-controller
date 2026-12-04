@@ -362,7 +362,6 @@ service:
         - count/tenant_metrics
   telemetry:
     metrics:
-      address: 0.0.0.0:8888
       level: detailed
       readers:
         - pull:
