@@ -39,6 +39,15 @@ var _ = Describe("Output admission", func() {
 	withElasticsearch := func(elasticsearch v1alpha1.Elasticsearch) v1alpha1.OutputSpec {
 		return v1alpha1.OutputSpec{Elasticsearch: &elasticsearch}
 	}
+	withQueue := func(queue v1alpha1.QueueSettings) v1alpha1.OutputSpec {
+		return v1alpha1.OutputSpec{OTLPGRPC: &v1alpha1.OTLPGRPC{Endpoint: new("receiver:4317"), QueueConfig: &queue}}
+	}
+	withQueueBatch := func(batch v1alpha1.QueueBatch) v1alpha1.OutputSpec {
+		return withQueue(v1alpha1.QueueSettings{Batch: &batch})
+	}
+	withBatchProcessor := func(batch v1alpha1.Batch) v1alpha1.OutputSpec {
+		return v1alpha1.OutputSpec{OTLPGRPC: &v1alpha1.OTLPGRPC{Endpoint: new("receiver:4317")}, Batch: &batch}
+	}
 
 	DescribeTable("accepts",
 		func(spec v1alpha1.OutputSpec) {
@@ -52,6 +61,18 @@ var _ = Describe("Output admission", func() {
 			withElasticsearch(v1alpha1.Elasticsearch{Discover: &v1alpha1.ElasticsearchDiscover{Interval: new("0")}})),
 		Entry("a duration with several units and a fraction",
 			withRetry(v1alpha1.BackOffConfig{InitialInterval: new("1.5s"), MaxElapsedTime: new("1h30m")})),
+		Entry("the smallest queue the collector accepts",
+			withQueue(v1alpha1.QueueSettings{NumConsumers: new(1), QueueSize: new(1)})),
+		Entry("a queue batch with the size limits at their ends",
+			withQueueBatch(v1alpha1.QueueBatch{FlushTimeout: "1ms", MinSize: new(0), MaxSize: new(0)})),
+		Entry("a queue batch max_size equal to min_size",
+			withQueueBatch(v1alpha1.QueueBatch{MinSize: new(100), MaxSize: new(100)})),
+		Entry("a queue batch min_size without a limit, which a max_size of 0 is",
+			withQueueBatch(v1alpha1.QueueBatch{MinSize: new(100), MaxSize: new(0)})),
+		Entry("a batch processor max size equal to its size",
+			withBatchProcessor(v1alpha1.Batch{SendBatchSize: 100, SendBatchMaxSize: 100})),
+		Entry("a batch processor size without a max size",
+			withBatchProcessor(v1alpha1.Batch{SendBatchSize: 100})),
 	)
 
 	DescribeTable("rejects",
@@ -95,5 +116,29 @@ var _ = Describe("Output admission", func() {
 			}, "batch.timeout"),
 		Entry("a negative duration",
 			withRetry(v1alpha1.BackOffConfig{InitialInterval: new("-5s")}), "retry_on_failure.initial_interval"),
+		Entry("a queue without consumers",
+			withQueue(v1alpha1.QueueSettings{NumConsumers: new(0)}), "sending_queue.num_consumers"),
+		Entry("a queue without room",
+			withQueue(v1alpha1.QueueSettings{QueueSize: new(0)}), "sending_queue.queue_size"),
+		Entry("a queue batch flush timeout of zero",
+			withQueueBatch(v1alpha1.QueueBatch{FlushTimeout: "0s"}), "sending_queue.batch.flush_timeout"),
+		Entry("a queue batch flush timeout of zero in several units",
+			withQueueBatch(v1alpha1.QueueBatch{FlushTimeout: "0h0m0.0s"}), "sending_queue.batch.flush_timeout"),
+		Entry("a negative queue batch min_size",
+			withQueueBatch(v1alpha1.QueueBatch{MinSize: new(-1)}), "sending_queue.batch.min_size"),
+		Entry("a negative queue batch max_size",
+			withQueueBatch(v1alpha1.QueueBatch{MaxSize: new(-1)}), "sending_queue.batch.max_size"),
+		Entry("a queue batch max_size below min_size",
+			withQueueBatch(v1alpha1.QueueBatch{MinSize: new(100), MaxSize: new(50)}), "sending_queue.batch"),
+		Entry("a batch processor max size below its size",
+			withBatchProcessor(v1alpha1.Batch{SendBatchSize: 100, SendBatchMaxSize: 50}), "spec.batch"),
+		Entry("an Elasticsearch output without workers",
+			withElasticsearch(v1alpha1.Elasticsearch{NumWorkers: new(0)}), "elasticsearch.num_workers"),
+		Entry("an Elasticsearch flush interval of zero",
+			withElasticsearch(v1alpha1.Elasticsearch{Flush: &v1alpha1.ElasticsearchFlush{Interval: new("0s")}}), "flush.interval"),
+		Entry("a negative Elasticsearch flush size",
+			withElasticsearch(v1alpha1.Elasticsearch{Flush: &v1alpha1.ElasticsearchFlush{Bytes: new(-1)}}), "flush.bytes"),
+		Entry("a negative Elasticsearch retry count",
+			withElasticsearch(v1alpha1.Elasticsearch{Retry: &v1alpha1.ElasticsearchRetry{MaxRetries: new(-1)}}), "retry.max_retries"),
 	)
 })
