@@ -92,6 +92,11 @@ spec:
                     minimum: 1
                     type: integer
                 type: object
+              initContainerImage:
+                description: |-
+                  InitContainerImage is the image used by the init container that prepares
+                  volume permissions for file storage and file outputs. Defaults to "busybox" when unset.
+                type: string
               memoryLimiter:
                 description: Setting memory limits for the Collector using the memory
                   limiter processor.

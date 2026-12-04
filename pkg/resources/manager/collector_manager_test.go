@@ -228,7 +228,7 @@ func TestHandleVolumes_fileOutputStaysInItsOwnDirectory(t *testing.T) {
 	}
 
 	commonFields := &otelv1beta1.OpenTelemetryCommonFields{}
-	handleVolumes(commonFields, nil, outputs)
+	handleVolumes(commonFields, nil, outputs, "")
 
 	expectedDirs := make([]string, 0, len(outputs))
 	for _, output := range outputs {
@@ -256,5 +256,32 @@ func TestHandleVolumes_fileOutputStaysInItsOwnDirectory(t *testing.T) {
 		for _, dir := range expectedDirs {
 			assert.Contains(t, script, "chmod 777 "+dir)
 		}
+	}
+}
+
+func TestHandleVolumes_initContainerImage(t *testing.T) {
+	tests := []struct {
+		name          string
+		image         string
+		expectedImage string
+	}{
+		{name: "Unset image defaults to busybox", image: "", expectedImage: "busybox"},
+		{name: "Set image is used", image: "registry.local/busybox:1.36", expectedImage: "registry.local/busybox:1.36"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			outputs := []components.OutputWithSecretData{{Output: v1alpha1.Output{
+				ObjectMeta: metav1.ObjectMeta{Name: "file-out", Namespace: "tenant-a"},
+				Spec:       v1alpha1.OutputSpec{File: &v1alpha1.File{Path: "/var/tmp/out.json"}},
+			}}}
+
+			commonFields := &otelv1beta1.OpenTelemetryCommonFields{}
+			handleVolumes(commonFields, nil, outputs, tt.image)
+
+			if assert.Len(t, commonFields.InitContainers, 1) {
+				assert.Equal(t, tt.expectedImage, commonFields.InitContainers[0].Image)
+			}
+		})
 	}
 }

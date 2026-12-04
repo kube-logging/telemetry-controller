@@ -48,6 +48,7 @@ import (
 
 const (
 	otelCollectorKind             = "OpenTelemetryCollector"
+	defaultInitContainerImage     = "busybox"
 	axoflowOtelCollectorImageRepo = "ghcr.io/axoflow/axoflow-otel-collector"
 	axoflowOtelCollectorImageRef  = axoflowOtelCollectorImageRepo + "/axoflow-otel-collector:0.166.0-axoflow.0"
 )
@@ -184,7 +185,7 @@ func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConf
 		},
 	}
 	if !utils.DerefOrZero(collector.Spec.DryRunMode) {
-		handleVolumes(&otelCollector.Spec.OpenTelemetryCommonFields, tenants, outputs)
+		handleVolumes(&otelCollector.Spec.OpenTelemetryCommonFields, tenants, outputs, utils.DerefOrZero(collector.Spec.InitContainerImage))
 
 		// Inject the node name via the downward API so the k8s_attributes
 		// processor can scope its informer to the local node
@@ -427,7 +428,7 @@ func validateSubscriptionsAndBridges(tenants *[]v1alpha1.Tenant, subscriptions *
 	return result.ErrorOrNil()
 }
 
-func handleVolumes(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields, tenants []v1alpha1.Tenant, outputs []components.OutputWithSecretData) {
+func handleVolumes(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields, tenants []v1alpha1.Tenant, outputs []components.OutputWithSecretData, initContainerImage string) {
 	volumeMountsForInit, chmodCommands := appendAdditionalVolumesForTenantsFileStorage(otelCommonFields, tenants)
 	volumeMountsForInit2, chmodCommands2 := appendFileExporterVolume(otelCommonFields, outputs)
 
@@ -435,9 +436,12 @@ func handleVolumes(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields, tena
 	chmodCommands = append(chmodCommands, chmodCommands2...)
 
 	if len(chmodCommands) > 0 {
+		if initContainerImage == "" {
+			initContainerImage = defaultInitContainerImage
+		}
 		initContainer := corev1.Container{
 			Name:         "init-chmod",
-			Image:        "busybox",
+			Image:        initContainerImage,
 			Command:      []string{"sh", "-c"},
 			Args:         []string{strings.Join(chmodCommands, " && ")},
 			VolumeMounts: volumeMountsForInit,
