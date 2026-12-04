@@ -213,7 +213,7 @@ processors:
     send_batch_max_size: 4096
     send_batch_size: 512
     timeout: 5s
-  deltatocumulative: {}
+  delta_to_cumulative: {}
   filter/exclude:
     error_mode: ignore
     logs:
@@ -506,7 +506,7 @@ service:
       - prometheus/message_metrics_exporter
       processors:
       - memory_limiter
-      - deltatocumulative
+      - delta_to_cumulative
       - attributes/metricattributes
       receivers:
       - count/output_metrics
@@ -515,7 +515,7 @@ service:
       - prometheus/message_metrics_exporter
       processors:
       - memory_limiter
-      - deltatocumulative
+      - delta_to_cumulative
       - attributes/metricattributes
       receivers:
       - bytes/exporter
@@ -524,7 +524,7 @@ service:
       - prometheus/message_metrics_exporter
       processors:
       - memory_limiter
-      - deltatocumulative
+      - delta_to_cumulative
       - attributes/metricattributes
       receivers:
       - count/tenant_metrics

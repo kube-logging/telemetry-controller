@@ -54,6 +54,11 @@ func BasicAuthSecretKeys(namespacedName v1alpha1.NamespacedName) (userKey, passK
 	return base + "_username", base + "_password"
 }
 
+// BasicAuthExtensionID names the extension that holds the output's basic auth credentials.
+func BasicAuthExtensionID(output v1alpha1.NamespacedName) string {
+	return fmt.Sprintf("basic_auth/%s_%s", output.Namespace, output.Name)
+}
+
 func GenerateBasicAuthExtensionsForOutput(output components.OutputWithSecretData) BasicAuthExtensionConfig {
 	userVar, passVar := BasicAuthEnvVarNames(output.Output.NamespacedName())
 	return BasicAuthExtensionConfig{

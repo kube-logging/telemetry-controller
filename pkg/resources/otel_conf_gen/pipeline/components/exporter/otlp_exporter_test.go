@@ -125,7 +125,7 @@ func TestGenerateOTLPGRPCExporters(t *testing.T) {
 				"otlp_grpc/default_output1": map[string]any{
 					"endpoint": "http://example.com",
 					"auth": map[string]any{
-						"authenticator": "basicauth/default_output1",
+						"authenticator": "basic_auth/default_output1",
 					},
 					"sending_queue": map[string]any{
 						"enabled":    true,

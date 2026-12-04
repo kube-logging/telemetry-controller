@@ -18,10 +18,40 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	corev1 "k8s.io/api/core/v1"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/processor"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/validator"
 )
+
+func TestGeneratedConfigPassesTheControllersValidation(t *testing.T) {
+	cfgInput := inputWithOneOutputPerTenant(map[string]v1alpha1.OutputSpec{
+		"tenant-a": {OTLPGRPC: &v1alpha1.OTLPGRPC{}, Batch: &v1alpha1.Batch{Timeout: "1s"}},
+	})
+
+	otelConfig, _ := cfgInput.AssembleConfig(t.Context())
+
+	assert.NoError(t, validator.ValidateAssembledConfig(otelConfig))
+}
+
+func TestBasicAuthOutputReferencesItsOwnBasicAuthExtension(t *testing.T) {
+	cfgInput := inputWithOneOutputPerTenant(map[string]v1alpha1.OutputSpec{"tenant-a": {
+		OTLPGRPC: &v1alpha1.OTLPGRPC{},
+		Authentication: &v1alpha1.OutputAuth{
+			BasicAuth: &v1alpha1.BasicAuthConfig{SecretRef: &corev1.SecretReference{Name: "credentials"}},
+		},
+	}})
+
+	otelConfig, _ := cfgInput.AssembleConfig(t.Context())
+
+	exporterConfig, _ := otelConfig.Exporters.Object["otlp_grpc/tenant-a_out"].(map[string]any)
+	auth, _ := exporterConfig["auth"].(map[string]any)
+	authenticator := auth["authenticator"]
+	assert.Equal(t, "basic_auth/tenant-a_out", authenticator)
+	assert.Contains(t, otelConfig.Extensions.Object, authenticator)
+	assert.Contains(t, otelConfig.Service.Extensions, authenticator)
+}
 
 func TestOutputsWithTheSameNameInTwoNamespacesStayApart(t *testing.T) {
 	specs := map[string]v1alpha1.OutputSpec{

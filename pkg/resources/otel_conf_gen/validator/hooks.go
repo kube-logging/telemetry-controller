@@ -39,11 +39,11 @@ func decodeID(from reflect.Type, to reflect.Type, data any) (any, error) {
 	// occasionally components don't follow the type/name format
 	// in such cases, we need to handle them separately
 	exceptionComponents := map[string]bool{
-		"debug":             true,
-		"deltatocumulative": true,
-		"memory_limiter":    true,
-		"k8s_attributes":    true,
-		"health_check":      true,
+		"debug":               true,
+		"delta_to_cumulative": true,
+		"memory_limiter":      true,
+		"k8s_attributes":      true,
+		"health_check":        true,
 	}
 
 	if from.Kind() == reflect.String {

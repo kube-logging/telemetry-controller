@@ -485,17 +485,17 @@ func TestOtelColConfigInput_generateNamedPipelines(t *testing.T) {
 				),
 				"metrics/output": pipeline.GeneratePipeline(
 					[]string{"count/output_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 				"metrics/output_bytes": pipeline.GeneratePipeline(
 					[]string{"bytes/exporter"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 				"metrics/tenant": pipeline.GeneratePipeline(
 					[]string{"count/tenant_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 			},
@@ -533,12 +533,12 @@ func TestOtelColConfigInput_generateNamedPipelines(t *testing.T) {
 				),
 				"metrics/output": pipeline.GeneratePipeline(
 					[]string{"count/output_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 				"metrics/tenant": pipeline.GeneratePipeline(
 					[]string{"count/tenant_metrics"},
-					[]string{"deltatocumulative", "attributes/metricattributes"},
+					[]string{"delta_to_cumulative", "attributes/metricattributes"},
 					[]string{"prometheus/message_metrics_exporter"},
 				),
 			},
@@ -735,17 +735,17 @@ func TestOtelColConfigInput_generateNamedPipelines(t *testing.T) {
 				},
 				"metrics/output": {
 					Receivers:  []string{"count/output_metrics"},
-					Processors: []string{"deltatocumulative", "attributes/metricattributes"},
+					Processors: []string{"delta_to_cumulative", "attributes/metricattributes"},
 					Exporters:  []string{"prometheus/message_metrics_exporter"},
 				},
 				"metrics/output_bytes": {
 					Receivers:  []string{"bytes/exporter"},
-					Processors: []string{"deltatocumulative", "attributes/metricattributes"},
+					Processors: []string{"delta_to_cumulative", "attributes/metricattributes"},
 					Exporters:  []string{"prometheus/message_metrics_exporter"},
 				},
 				"metrics/tenant": {
 					Receivers:  []string{"count/tenant_metrics"},
-					Processors: []string{"deltatocumulative", "attributes/metricattributes"},
+					Processors: []string{"delta_to_cumulative", "attributes/metricattributes"},
 					Exporters:  []string{"prometheus/message_metrics_exporter"},
 				},
 			},

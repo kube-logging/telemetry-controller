@@ -127,7 +127,7 @@ processors:
       - action: insert
         key: tenant
         value: tenant-web
-  deltatocumulative: {}
+  delta_to_cumulative: {}
   k8s_attributes:
     auth_type: serviceAccount
     extract:
@@ -347,7 +347,7 @@ service:
         - prometheus/message_metrics_exporter
       processors:
         - memory_limiter
-        - deltatocumulative
+        - delta_to_cumulative
         - attributes/metricattributes
       receivers:
         - count/output_metrics
@@ -356,7 +356,7 @@ service:
         - prometheus/message_metrics_exporter
       processors:
         - memory_limiter
-        - deltatocumulative
+        - delta_to_cumulative
         - attributes/metricattributes
       receivers:
         - count/tenant_metrics

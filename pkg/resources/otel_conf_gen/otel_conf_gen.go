@@ -155,12 +155,10 @@ func (cfgInput *OtelColConfigInput) generateExtensions() (map[string]any, []stri
 	for _, output := range cfgInput.OutputsWithSecretData {
 		if output.Output.Spec.Authentication != nil {
 			if output.Output.Spec.Authentication.BasicAuth != nil {
-				extName := fmt.Sprintf("basicauth/%s_%s", output.Output.Namespace, output.Output.Name)
-				extensions[extName] = extension.GenerateBasicAuthExtensionsForOutput(output)
+				extensions[extension.BasicAuthExtensionID(output.Output.NamespacedName())] = extension.GenerateBasicAuthExtensionsForOutput(output)
 			}
 			if output.Output.Spec.Authentication.BearerAuth != nil {
-				extName := fmt.Sprintf("bearertokenauth/%s_%s", output.Output.Namespace, output.Output.Name)
-				extensions[extName] = extension.GenerateBearerAuthExtensionsForOutput(output)
+				extensions[extension.BearerAuthExtensionID(output.Output.NamespacedName())] = extension.GenerateBearerAuthExtensionsForOutput(output)
 			}
 		}
 	}

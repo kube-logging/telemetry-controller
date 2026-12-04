@@ -39,6 +39,11 @@ func BearerAuthSecretKey(namespacedName v1alpha1.NamespacedName) string {
 	return fmt.Sprintf("bearerauth_%s_%s_%s_token", sanitizeSecretKeySegment(namespacedName.Namespace), sanitizeSecretKeySegment(namespacedName.Name), outputHash(namespacedName))
 }
 
+// BearerAuthExtensionID names the extension that holds the output's bearer token.
+func BearerAuthExtensionID(output v1alpha1.NamespacedName) string {
+	return fmt.Sprintf("bearertokenauth/%s_%s", output.Namespace, output.Name)
+}
+
 func GenerateBearerAuthExtensionsForOutput(output components.OutputWithSecretData) BearerTokenAuthExtensionConfig {
 	return BearerTokenAuthExtensionConfig{
 		BearerToken: fmt.Sprintf("${%s}", BearerAuthEnvVarName(output.Output.NamespacedName())),

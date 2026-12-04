@@ -206,7 +206,7 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 				"elasticsearch/default_es-output2": map[string]any{
 					"endpoint": "https://elasticsearch:9200",
 					"auth": map[string]any{
-						"authenticator": "basicauth/default_es-output2",
+						"authenticator": "basic_auth/default_es-output2",
 					},
 					"retry": map[string]any{
 						"enabled":                  true,
@@ -565,7 +565,7 @@ func TestGenerateElasticsearchExporters(t *testing.T) {
 						"server_name_override": "es-server",
 					},
 					"auth": map[string]any{
-						"authenticator": "basicauth/default_es-output5",
+						"authenticator": "basic_auth/default_es-output5",
 					},
 					"sending_queue": map[string]any{
 						"enabled":       true,
