@@ -238,6 +238,48 @@ var _ = Describe("Telemetry controller integration test", func() {
 			}, timeout, interval).Should(BeTrue())
 		})
 	})
+	When("NodeLogSources name the tenant of their logs", Ordered, func() {
+		collectorKey := types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}
+
+		createSource := func(name string, spec v1alpha1.NodeLogSourceSpec) {
+			Expect(k8sClient.Create(ctx, &v1alpha1.NodeLogSource{Name: name, Spec: spec})).Should(Succeed())
+		}
+
+		AfterAll(func() {
+			Expect(k8sClient.DeleteAllOf(ctx, &v1alpha1.NodeLogSource{})).Should(Succeed())
+		})
+
+		It("Mounts nothing for the journal of a tenant that the collector does not have", func() {
+			createSource("journal-of-nobody", v1alpha1.NodeLogSourceSpec{Tenant: "tenant-nobody-has", Journald: &v1alpha1.JournaldSource{}})
+			createSource("audit", v1alpha1.NodeLogSourceSpec{
+				Tenant: "tenant-1",
+				Files:  []v1alpha1.NodeLogFile{{Name: "log", Include: []string{"/var/log/audit/audit.log"}}},
+			})
+
+			Eventually(func(g Gomega) {
+				otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+				g.Expect(k8sClient.Get(ctx, collectorKey, otelCollector)).To(Succeed())
+
+				g.Expect(otelCollector.Spec.Config.Receivers.Object).To(HaveKey("file_log/audit_log"), "the collector has not seen the sources yet")
+				g.Expect(otelCollector.Spec.Config.Receivers.Object).NotTo(HaveKey("journald/journal-of-nobody"))
+				g.Expect(otelCollector.Spec.VolumeMounts).NotTo(ContainElement(HaveField("MountPath", "/usr")))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Collects the journal into the pipeline of a tenant that the collector has", func() {
+			createSource("journal", v1alpha1.NodeLogSourceSpec{Tenant: "tenant-1", Journald: &v1alpha1.JournaldSource{}})
+
+			Eventually(func(g Gomega) {
+				otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+				g.Expect(k8sClient.Get(ctx, collectorKey, otelCollector)).To(Succeed())
+
+				g.Expect(otelCollector.Spec.Config.Receivers.Object).To(HaveKey("journald/journal"))
+				g.Expect(otelCollector.Spec.Config.Service.Pipelines).To(HaveKey("logs/tenant_tenant-1"))
+				g.Expect(otelCollector.Spec.Config.Service.Pipelines["logs/tenant_tenant-1"].Receivers).To(ContainElements("file_log/audit_log", "journald/journal"))
+				g.Expect(otelCollector.Spec.VolumeMounts).To(ContainElement(HaveField("MountPath", "/usr")))
+			}, timeout, interval).Should(Succeed())
+		})
+	})
 	When("A tenant user tries to reach beyond its own namespace", Ordered, ContinueOnFailure, func() {
 		const (
 			tenantNamespace    = "tenant-1-ctrl"
