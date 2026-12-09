@@ -754,7 +754,7 @@ func TestOtelColConfigInput_generateNamedPipelines(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expectedPipelines, tt.cfgInput.generateNamedPipelines())
+			assert.Equal(t, tt.expectedPipelines, tt.cfgInput.generateNamedPipelines(t.Context()))
 		})
 	}
 }
