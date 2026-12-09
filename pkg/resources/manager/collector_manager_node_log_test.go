@@ -181,3 +181,14 @@ func TestPrivilegeEscalationOfTheCollectorContainer(t *testing.T) {
 		})
 	}
 }
+
+func TestCollectorKnowsItsNodeInDryRunToo(t *testing.T) {
+	nodeName := corev1.EnvVar{
+		Name:      "KUBE_NODE_NAME",
+		ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "spec.nodeName"}},
+	}
+
+	for _, dryRunMode := range []bool{false, true} {
+		assert.Contains(t, collectorPod(dryRunMode, otelv1beta1.OpenTelemetryCommonFields{}).Env, nodeName, "dry run: %t", dryRunMode)
+	}
+}

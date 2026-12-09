@@ -187,23 +187,21 @@ func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConf
 	}
 	if !utils.DerefOrZero(collector.Spec.DryRunMode) {
 		handleVolumes(&otelCollector.Spec.OpenTelemetryCommonFields, tenants, outputs, utils.DerefOrZero(collector.Spec.InitContainerImage))
-
-		// Inject the node name via the downward API so the k8s_attributes
-		// processor can scope its informer to the local node
-		// (filter.node_from_env_var).
-		otelCollector.Spec.Env = append(otelCollector.Spec.Env, corev1.EnvVar{
-			Name: processor.NodeNameEnvVar,
-			ValueFrom: &corev1.EnvVarSource{
-				FieldRef: &corev1.ObjectFieldSelector{
-					FieldPath: "spec.nodeName",
-				},
-			},
-		})
 	}
 	if slices.ContainsFunc(nodeLogSources, collectsJournal) {
 		mountHostPathsReadOnly(&otelCollector.Spec.OpenTelemetryCommonFields, journalctlHostPaths)
 		otelCollector.Spec.SecurityContext = withoutPrivilegeEscalation(otelCollector.Spec.SecurityContext)
 	}
+
+	// k8s_attributes scopes its informer to this node, and the node log receivers set k8s.node.name from it.
+	otelCollector.Spec.Env = append(otelCollector.Spec.Env, corev1.EnvVar{
+		Name: processor.NodeNameEnvVar,
+		ValueFrom: &corev1.EnvVarSource{
+			FieldRef: &corev1.ObjectFieldSelector{
+				FieldPath: "spec.nodeName",
+			},
+		},
+	})
 	setOtelCommonFieldsDefaults(&otelCollector.Spec.OpenTelemetryCommonFields, additionalArgs, saName)
 
 	if memoryLimit := collector.Spec.GetMemoryLimit(); memoryLimit != nil {
