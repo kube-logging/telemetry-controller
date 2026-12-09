@@ -150,6 +150,7 @@ rules:
       - subscriptions/status
       - tenants/status
       - bridges/status
+      - nodelogsources/status
     verbs:
       - get
       - patch

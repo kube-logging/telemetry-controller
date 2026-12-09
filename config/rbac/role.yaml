@@ -94,6 +94,7 @@ rules:
   resources:
   - bridges/status
   - collectors/status
+  - nodelogsources/status
   - outputs/status
   - subscriptions/status
   - tenants/status
