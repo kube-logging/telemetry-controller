@@ -16,6 +16,8 @@ package v1alpha1
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/kube-logging/telemetry-controller/pkg/sdk/model/state"
 )
 
 // +kubebuilder:validation:XValidation:rule="has(self.journald) || has(self.files)",message="a source needs journald or files"
@@ -93,16 +95,26 @@ const (
 	StartAtEnd       StartAt = "end"
 )
 
+// NodeLogSourceStatus defines the observed state of NodeLogSource
+type NodeLogSourceStatus struct {
+	State         state.State `json:"state,omitempty"`
+	Problems      []string    `json:"problems,omitempty"`
+	ProblemsCount int         `json:"problemsCount,omitempty"`
+}
+
 //+kubebuilder:object:root=true
 //+kubebuilder:resource:scope=Cluster,categories=telemetry-all
+//+kubebuilder:subresource:status
 //+kubebuilder:printcolumn:name="Tenant",type=string,JSONPath=`.spec.tenant`
+//+kubebuilder:printcolumn:name="State",type=string,JSONPath=`.status.state`
 
 // NodeLogSource is the Schema for the NodeLogSources API
 type NodeLogSource struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec NodeLogSourceSpec `json:"spec"`
+	Spec   NodeLogSourceSpec   `json:"spec"`
+	Status NodeLogSourceStatus `json:"status,omitempty"`
 }
 
 //+kubebuilder:object:root=true
