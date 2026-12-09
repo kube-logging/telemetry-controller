@@ -559,27 +559,32 @@ func setOtelCommonFieldsDefaults(otelCommonFields *otelv1beta1.OpenTelemetryComm
 	}
 	otelCommonFields.Args = args
 
-	volumeConfigs := []struct {
-		name string
-		path string
-	}{
+	mountHostPathsReadOnly(otelCommonFields, []hostPathMount{
 		{name: "varlog", path: "/var/log"},
 		{name: "varlibdockercontainers", path: "/var/lib/docker/containers"},
-	}
-	for _, config := range volumeConfigs {
-		if !volumeExists(otelCommonFields.Volumes, config.name) {
-			otelCommonFields.Volumes = append(otelCommonFields.Volumes, corev1.Volume{
-				Name: config.name,
-				HostPath: &corev1.HostPathVolumeSource{
-					Path: config.path,
-				},
-			})
-			otelCommonFields.VolumeMounts = append(otelCommonFields.VolumeMounts, corev1.VolumeMount{
-				Name:      config.name,
-				ReadOnly:  true,
-				MountPath: config.path,
-			})
+	})
+}
+
+type hostPathMount struct {
+	name string
+	path string
+}
+
+func mountHostPathsReadOnly(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields, mounts []hostPathMount) {
+	for _, mount := range mounts {
+		if volumeExists(otelCommonFields.Volumes, mount.name) {
+			continue
 		}
+
+		otelCommonFields.Volumes = append(otelCommonFields.Volumes, corev1.Volume{
+			Name:     mount.name,
+			HostPath: &corev1.HostPathVolumeSource{Path: mount.path},
+		})
+		otelCommonFields.VolumeMounts = append(otelCommonFields.VolumeMounts, corev1.VolumeMount{
+			Name:      mount.name,
+			ReadOnly:  true,
+			MountPath: mount.path,
+		})
 	}
 }
 
