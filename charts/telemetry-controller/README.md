@@ -28,6 +28,13 @@ This chart bootstraps a [Telemetry controller](https://github.com/kube-logging/t
 
 Use `createCustomResource=false` with Helm v3 to avoid trying to create CRDs from the `crds` folder and from templates at the same time.
 
+Helm installs the CRDs of the `crds` folder only with the first install of the chart. Apply them before an upgrade, because the controller does not start without the CRD of a kind that it watches:
+
+```sh
+# VERSION is the chart version that the upgrade goes to; Helm owns the fields of the CRDs that it installed
+helm show crds oci://ghcr.io/kube-logging/helm-charts/telemetry-controller --version "$VERSION" | kubectl apply --server-side --force-conflicts -f -
+```
+
 ## Values
 
 | Key | Type | Default | Description |
