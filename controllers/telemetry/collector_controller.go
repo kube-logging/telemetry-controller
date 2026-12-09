@@ -189,7 +189,7 @@ func handleCollectorCreation(ctx context.Context, collectorManager *manager.Coll
 		return errors.Wrapf(err, "failed reconciling auth secret for collector %s", collector.Name)
 	}
 
-	otelCollector, collectorState := collectorManager.OtelCollector(collector, otelConfig, additionalArgs, collectorConfigInput.Tenants, collectorConfigInput.OutputsWithSecretData, saName.Name)
+	otelCollector, collectorState := collectorManager.OtelCollector(collector, otelConfig, additionalArgs, collectorConfigInput.Tenants, collectorConfigInput.OutputsWithSecretData, collectorConfigInput.NodeLogSources, saName.Name)
 	if err := ctrl.SetControllerReference(collector, otelCollector, scheme); err != nil {
 		return errors.Wrapf(err, "failed to set controller reference for OpenTelemetryCollector for collector %s", collector.Name)
 	}

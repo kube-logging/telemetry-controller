@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"emperror.dev/errors"
@@ -171,7 +172,7 @@ func (c *CollectorManager) ReconcileRBAC(collector *v1alpha1.Collector, scheme *
 	return sa, nil
 }
 
-func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConfig otelv1beta1.Config, additionalArgs map[string]string, tenants []v1alpha1.Tenant, outputs []components.OutputWithSecretData, saName string) (*otelv1beta1.OpenTelemetryCollector, reconciler.DesiredState) {
+func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConfig otelv1beta1.Config, additionalArgs map[string]string, tenants []v1alpha1.Tenant, outputs []components.OutputWithSecretData, nodeLogSources []v1alpha1.NodeLogSource, saName string) (*otelv1beta1.OpenTelemetryCollector, reconciler.DesiredState) {
 	otelCollector := otelv1beta1.OpenTelemetryCollector{
 		APIVersion: otelv1beta1.GroupVersion.String(),
 		Kind:       otelCollectorKind,
@@ -198,6 +199,10 @@ func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConf
 				},
 			},
 		})
+	}
+	if slices.ContainsFunc(nodeLogSources, collectsJournal) {
+		mountHostPathsReadOnly(&otelCollector.Spec.OpenTelemetryCommonFields, journalctlHostPaths)
+		otelCollector.Spec.SecurityContext = withoutPrivilegeEscalation(otelCollector.Spec.SecurityContext)
 	}
 	setOtelCommonFieldsDefaults(&otelCollector.Spec.OpenTelemetryCommonFields, additionalArgs, saName)
 
@@ -566,8 +571,43 @@ func setOtelCommonFieldsDefaults(otelCommonFields *otelv1beta1.OpenTelemetryComm
 }
 
 type hostPathMount struct {
-	name string
-	path string
+	name     string
+	path     string
+	pathType corev1.HostPathType
+}
+
+// The collector image has no journalctl: the node's own runs in the pod, with its loader and libraries at their paths on the node.
+var journalctlHostPaths = []hostPathMount{
+	{name: "journalctl-usr", path: "/usr"},
+	{name: "journalctl-lib", path: "/lib"},
+	{name: "journalctl-lib64", path: "/lib64"},
+	// Without a type, a container runtime creates a missing path as a directory.
+	{name: "journalctl-machine-id", path: "/etc/machine-id", pathType: corev1.HostPathFile},
+	{name: "journalctl-run-log-journal", path: "/run/log/journal"},
+}
+
+func collectsJournal(source v1alpha1.NodeLogSource) bool {
+	return source.Spec.Journald != nil
+}
+
+// The node's /usr brings its setuid binaries into the pod, and journalctl needs none of them.
+func withoutPrivilegeEscalation(securityContext *corev1.SecurityContext) *corev1.SecurityContext {
+	if securityContext == nil {
+		return &corev1.SecurityContext{AllowPrivilegeEscalation: new(false)}
+	}
+	// The API server refuses to deny it for a privileged container and for CAP_SYS_ADMIN.
+	if securityContext.AllowPrivilegeEscalation != nil || utils.DerefOrZero(securityContext.Privileged) || addsSysAdmin(securityContext.Capabilities) {
+		return securityContext
+	}
+
+	hardened := securityContext.DeepCopy()
+	hardened.AllowPrivilegeEscalation = new(false)
+
+	return hardened
+}
+
+func addsSysAdmin(capabilities *corev1.Capabilities) bool {
+	return capabilities != nil && slices.Contains(capabilities.Add, "CAP_SYS_ADMIN")
 }
 
 func mountHostPathsReadOnly(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields, mounts []hostPathMount) {
@@ -576,9 +616,13 @@ func mountHostPathsReadOnly(otelCommonFields *otelv1beta1.OpenTelemetryCommonFie
 			continue
 		}
 
+		hostPath := &corev1.HostPathVolumeSource{Path: mount.path}
+		if mount.pathType != corev1.HostPathUnset {
+			hostPath.Type = new(mount.pathType)
+		}
 		otelCommonFields.Volumes = append(otelCommonFields.Volumes, corev1.Volume{
 			Name:     mount.name,
-			HostPath: &corev1.HostPathVolumeSource{Path: mount.path},
+			HostPath: hostPath,
 		})
 		otelCommonFields.VolumeMounts = append(otelCommonFields.VolumeMounts, corev1.VolumeMount{
 			Name:      mount.name,
