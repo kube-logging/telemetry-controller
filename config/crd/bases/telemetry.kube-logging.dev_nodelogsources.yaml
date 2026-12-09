@@ -20,6 +20,9 @@ spec:
     - jsonPath: .spec.tenant
       name: Tenant
       type: string
+    - jsonPath: .status.state
+      name: State
+      type: string
     name: v1alpha1
     schema:
       openAPIV3Schema:
@@ -135,9 +138,22 @@ spec:
             x-kubernetes-validations:
             - message: a source needs journald or files
               rule: has(self.journald) || has(self.files)
+          status:
+            description: NodeLogSourceStatus defines the observed state of NodeLogSource
+            properties:
+              problems:
+                items:
+                  type: string
+                type: array
+              problemsCount:
+                type: integer
+              state:
+                type: string
+            type: object
         required:
         - spec
         type: object
     served: true
     storage: true
-    subresources: {}
+    subresources:
+      status: {}
