@@ -125,6 +125,11 @@ func (c *CollectorManager) BuildConfigInputForCollector(ctx context.Context, col
 		}
 	}
 
+	nodeLogSources, err := c.getNodeLogSourcesOfTenants(ctx, tenants)
+	if err != nil {
+		return otelcolconfgen.OtelColConfigInput{}, errors.Wrap(err, "failed listing node log sources")
+	}
+
 	var collectorImage string
 	if collector.Spec.OtelCommonFields != nil {
 		collectorImage = collector.Spec.OtelCommonFields.Image
@@ -134,6 +139,7 @@ func (c *CollectorManager) BuildConfigInputForCollector(ctx context.Context, col
 		Tenants:               tenants,
 		Subscriptions:         subscriptions,
 		Bridges:               bridgesReferencedByTenant,
+		NodeLogSources:        nodeLogSources,
 		OutputsWithSecretData: outputs,
 		TenantSubscriptionMap: tenantSubscriptionMap,
 		SubscriptionOutputMap: subscriptionOutputMap,
@@ -311,6 +317,27 @@ func (c *CollectorManager) getTenantsMatchingSelectors(ctx context.Context, labe
 	}
 
 	return tenantsForSelector.Items, nil
+}
+
+func (c *CollectorManager) getNodeLogSourcesOfTenants(ctx context.Context, tenants []v1alpha1.Tenant) ([]v1alpha1.NodeLogSource, error) {
+	var nodeLogSources v1alpha1.NodeLogSourceList
+	if err := c.List(ctx, &nodeLogSources); err != nil {
+		return nil, err
+	}
+
+	tenantNames := make(map[string]struct{}, len(tenants))
+	for _, tenant := range tenants {
+		tenantNames[tenant.Name] = struct{}{}
+	}
+
+	var ofTenants []v1alpha1.NodeLogSource
+	for _, source := range nodeLogSources.Items {
+		if _, found := tenantNames[source.Spec.Tenant]; found {
+			ofTenants = append(ofTenants, source)
+		}
+	}
+
+	return ofTenants, nil
 }
 
 func (c *CollectorManager) reconcileServiceAccount(collector *v1alpha1.Collector, scheme *runtime.Scheme) (v1alpha1.NamespacedName, error) {

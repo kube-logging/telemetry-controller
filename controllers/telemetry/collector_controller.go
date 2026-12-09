@@ -52,6 +52,7 @@ type CollectorReconciler struct {
 // +kubebuilder:rbac:groups=telemetry.kube-logging.dev,resources=collectors;tenants;subscriptions;outputs;bridges;,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=telemetry.kube-logging.dev,resources=collectors/status;tenants/status;subscriptions/status;outputs/status;bridges/status;,verbs=get;update;patch
 // +kubebuilder:rbac:groups=telemetry.kube-logging.dev,resources=collectors/finalizers,verbs=update
+// +kubebuilder:rbac:groups=telemetry.kube-logging.dev,resources=nodelogsources,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=nodes;namespaces;endpoints;nodes/proxy;events,verbs=get;list;watch
 // +kubebuilder:rbac:groups="rbac.authorization.k8s.io",resources=clusterroles;clusterrolebindings;roles;rolebindings,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services;persistentvolumeclaims;serviceaccounts;pods;secrets,verbs=get;list;watch;create;update;patch;delete
@@ -118,6 +119,7 @@ func (r *CollectorReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		&v1alpha1.Subscription{},
 		&v1alpha1.Bridge{},
 		&v1alpha1.Output{},
+		&v1alpha1.NodeLogSource{},
 		&corev1.Namespace{},
 		&corev1.Secret{},
 	}

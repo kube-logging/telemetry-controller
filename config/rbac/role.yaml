@@ -107,3 +107,11 @@ rules:
   - collectors/finalizers
   verbs:
   - update
+- apiGroups:
+  - telemetry.kube-logging.dev
+  resources:
+  - nodelogsources
+  verbs:
+  - get
+  - list
+  - watch
