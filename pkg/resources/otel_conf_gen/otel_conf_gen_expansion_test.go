@@ -125,6 +125,10 @@ func TestAssembleConfig_tenantStringsAreNotExpandedByCollector(t *testing.T) {
 				},
 			},
 		},
+		NodeLogSources: []v1alpha1.NodeLogSource{{
+			Name: "node",
+			Spec: v1alpha1.NodeLogSourceSpec{Tenant: tenantName, Journald: &v1alpha1.JournaldSource{Units: []string{payload}}},
+		}},
 		OutputsWithSecretData: outputs,
 		TenantSubscriptionMap: map[string][]v1alpha1.NamespacedName{tenantName: {subscriptionRef}},
 		SubscriptionOutputMap: map[v1alpha1.NamespacedName][]v1alpha1.NamespacedName{subscriptionRef: outputRefs},
@@ -144,6 +148,7 @@ func TestAssembleConfig_tenantStringsAreNotExpandedByCollector(t *testing.T) {
 	batchProcessorID := processor.OutputBatchProcessorID(v1alpha1.NamespacedName{Namespace: tenantNamespace, Name: "otlp-grpc"})
 	tenantControlled[batchProcessorID] = otelConfig.Processors.Object[batchProcessorID]
 	tenantControlled["routing/tenant_tenant-a_subscriptions"] = otelConfig.Connectors.Object["routing/tenant_tenant-a_subscriptions"]
+	tenantControlled["journald/node"] = otelConfig.Receivers.Object["journald/node"]
 
 	for componentName, componentConfig := range tenantControlled {
 		raw, err := json.Marshal(componentConfig)
