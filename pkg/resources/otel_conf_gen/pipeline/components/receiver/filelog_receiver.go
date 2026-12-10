@@ -16,12 +16,12 @@ package receiver
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 )
 
 func GenerateDefaultKubernetesReceiver(namespaces []string, dryRunMode bool, tenant v1alpha1.Tenant) map[string]any {
-	// TODO: fix parser-crio
 	operators := []map[string]any{
 		{
 			"type": "router",
@@ -32,19 +32,21 @@ func GenerateDefaultKubernetesReceiver(namespaces []string, dryRunMode bool, ten
 					"expr":   `body matches "^\\{"`,
 				},
 				{
-					"output": "parser-containerd",
-					"expr":   `body matches "^[^ Z]+Z"`,
+					"output": "parser-cri",
+					"expr":   `body matches "^[^ ]+ (stdout|stderr) "`,
 				},
 			},
 		},
 		{
 			"type":   "regex_parser",
-			"id":     "parser-containerd",
-			"regex":  `^(?P<time>[^ ^Z]+Z) (?P<stream>stdout|stderr) (?P<logtag>[^ ]*) ?(?P<log>.*)$`,
+			"id":     "parser-cri",
+			"regex":  `^(?P<time>[^ ]+) (?P<stream>stdout|stderr) (?P<logtag>[^ ]*) ?(?P<log>.*)$`,
 			"output": "extract_metadata_from_filepath",
+			// A CRI runtime writes the node's local time: with Z (containerd in UTC) or with a numeric offset.
 			"timestamp": map[string]string{
-				"parse_from": "attributes.time",
-				"layout":     "%Y-%m-%dT%H:%M:%S.%LZ",
+				"parse_from":  "attributes.time",
+				"layout_type": "gotime",
+				"layout":      time.RFC3339Nano,
 			},
 		},
 		{
