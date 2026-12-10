@@ -370,6 +370,7 @@ Requirements and caveats:
         supplementalGroups: [999]   # the gid differs between distributions; on a node: stat -c %g /var/log/journal/*/system.journal (or /run/log/journal/...)
   ```
 
+- **Access to the files:** the collector reads a file only when its user may. A file that only root can read, as the audit log usually is, needs a Collector that runs as root (`podSecurityContext.runAsUser: 0`).
 - **Privilege escalation:** the node's `/usr` brings its setuid binaries into the pod, so the collector container gets `allowPrivilegeEscalation: false`. A Collector that sets the field itself, runs privileged or adds `CAP_SYS_ADMIN` keeps its own setting: the API server refuses the last two together with `false`.
 - **Image:** the node's `/usr`, `/lib` and `/lib64` hide the image's own. The default distribution is one static binary outside these paths; an image that keeps its binary or libraries under them does not work with a `journald` source. The image must contain the `journaldreceiver`.
 - **Directories that a node does not have:** a container runtime creates a missing mount source as an empty directory on the node, for example `/lib64` on an arm64 Debian node. To keep a mount out, define a volume of the same name on the Collector (`journalctl-usr`, `journalctl-lib`, `journalctl-lib64`, `journalctl-machine-id`, `journalctl-run-log-journal`): the controller leaves a volume that it finds alone.
