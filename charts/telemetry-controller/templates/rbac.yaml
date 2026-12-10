@@ -137,11 +137,20 @@ rules:
   - apiGroups:
       - telemetry.kube-logging.dev
     resources:
+      - nodelogsources
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - telemetry.kube-logging.dev
+    resources:
       - collectors/status
       - outputs/status
       - subscriptions/status
       - tenants/status
       - bridges/status
+      - nodelogsources/status
     verbs:
       - get
       - patch

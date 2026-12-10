@@ -1,0 +1,159 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: nodelogsources.telemetry.kube-logging.dev
+spec:
+  group: telemetry.kube-logging.dev
+  names:
+    categories:
+    - telemetry-all
+    kind: NodeLogSource
+    listKind: NodeLogSourceList
+    plural: nodelogsources
+    singular: nodelogsource
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.tenant
+      name: Tenant
+      type: string
+    - jsonPath: .status.state
+      name: State
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: NodeLogSource is the Schema for the NodeLogSources API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: NodeLogSourceSpec defines the desired state of NodeLogSource
+            properties:
+              files:
+                description: Collects log files of the node.
+                items:
+                  description: NodeLogFile selects the log files that make up one
+                    stream of the node.
+                  properties:
+                    include:
+                      description: Paths of the files under /var/log, with *, ** and
+                        ? as wildcards.
+                      items:
+                        maxLength: 512
+                        pattern: ^/var/log/[^\[\]{}\\$]+$
+                        type: string
+                      maxItems: 16
+                      minItems: 1
+                      type: array
+                      x-kubernetes-validations:
+                      - message: a path must stay under /var/log and outside the pod
+                          logs
+                        rule: self.all(p, !p.contains('/../') && !p.endsWith('/..')
+                          && !p.startsWith('/var/log/pods/') && !p.startsWith('/var/log/containers/'))
+                    name:
+                      description: Names the stream in the collector configuration
+                        and on its records.
+                      pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+                      type: string
+                    startAt:
+                      default: end
+                      description: Where to start in a file when the collector has
+                        no saved position.
+                      enum:
+                      - beginning
+                      - end
+                      type: string
+                  required:
+                  - include
+                  - name
+                  type: object
+                maxItems: 16
+                minItems: 1
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
+              journald:
+                description: Collects the systemd journal of the node.
+                properties:
+                  priority:
+                    default: info
+                    description: The least severe priority to collect.
+                    enum:
+                    - emerg
+                    - alert
+                    - crit
+                    - err
+                    - warning
+                    - notice
+                    - info
+                    - debug
+                    type: string
+                  startAt:
+                    default: end
+                    description: Where to start in the journal when the collector
+                      has no saved position.
+                    enum:
+                    - beginning
+                    - end
+                    type: string
+                  units:
+                    description: Collects only the entries of these units. Empty means
+                      every unit.
+                    items:
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                    maxItems: 64
+                    type: array
+                type: object
+              tenant:
+                description: The tenant whose subscriptions route the logs of this
+                  source.
+                maxLength: 253
+                minLength: 1
+                type: string
+            required:
+            - tenant
+            type: object
+            x-kubernetes-validations:
+            - message: a source needs journald or files
+              rule: has(self.journald) || has(self.files)
+          status:
+            description: NodeLogSourceStatus defines the observed state of NodeLogSource
+            properties:
+              problems:
+                items:
+                  type: string
+                type: array
+              problemsCount:
+                type: integer
+              state:
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

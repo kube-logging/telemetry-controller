@@ -38,6 +38,7 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 	scheme.AddKnownTypes(GroupVersion,
 		&Bridge{}, &BridgeList{},
 		&Collector{}, &CollectorList{},
+		&NodeLogSource{}, &NodeLogSourceList{},
 		&Output{}, &OutputList{},
 		&Subscription{}, &SubscriptionList{},
 		&Tenant{}, &TenantList{},

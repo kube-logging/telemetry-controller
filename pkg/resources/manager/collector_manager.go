@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"emperror.dev/errors"
@@ -124,6 +125,11 @@ func (c *CollectorManager) BuildConfigInputForCollector(ctx context.Context, col
 		}
 	}
 
+	nodeLogSources, err := c.getNodeLogSourcesOfTenants(ctx, tenants)
+	if err != nil {
+		return otelcolconfgen.OtelColConfigInput{}, errors.Wrap(err, "failed listing node log sources")
+	}
+
 	var collectorImage string
 	if collector.Spec.OtelCommonFields != nil {
 		collectorImage = collector.Spec.OtelCommonFields.Image
@@ -133,6 +139,7 @@ func (c *CollectorManager) BuildConfigInputForCollector(ctx context.Context, col
 		Tenants:               tenants,
 		Subscriptions:         subscriptions,
 		Bridges:               bridgesReferencedByTenant,
+		NodeLogSources:        nodeLogSources,
 		OutputsWithSecretData: outputs,
 		TenantSubscriptionMap: tenantSubscriptionMap,
 		SubscriptionOutputMap: subscriptionOutputMap,
@@ -171,7 +178,7 @@ func (c *CollectorManager) ReconcileRBAC(collector *v1alpha1.Collector, scheme *
 	return sa, nil
 }
 
-func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConfig otelv1beta1.Config, additionalArgs map[string]string, tenants []v1alpha1.Tenant, outputs []components.OutputWithSecretData, saName string) (*otelv1beta1.OpenTelemetryCollector, reconciler.DesiredState) {
+func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConfig otelv1beta1.Config, additionalArgs map[string]string, tenants []v1alpha1.Tenant, outputs []components.OutputWithSecretData, nodeLogSources []v1alpha1.NodeLogSource, saName string) (*otelv1beta1.OpenTelemetryCollector, reconciler.DesiredState) {
 	otelCollector := otelv1beta1.OpenTelemetryCollector{
 		APIVersion: otelv1beta1.GroupVersion.String(),
 		Kind:       otelCollectorKind,
@@ -186,19 +193,21 @@ func (c *CollectorManager) OtelCollector(collector *v1alpha1.Collector, otelConf
 	}
 	if !utils.DerefOrZero(collector.Spec.DryRunMode) {
 		handleVolumes(&otelCollector.Spec.OpenTelemetryCommonFields, tenants, outputs, utils.DerefOrZero(collector.Spec.InitContainerImage))
-
-		// Inject the node name via the downward API so the k8s_attributes
-		// processor can scope its informer to the local node
-		// (filter.node_from_env_var).
-		otelCollector.Spec.Env = append(otelCollector.Spec.Env, corev1.EnvVar{
-			Name: processor.NodeNameEnvVar,
-			ValueFrom: &corev1.EnvVarSource{
-				FieldRef: &corev1.ObjectFieldSelector{
-					FieldPath: "spec.nodeName",
-				},
-			},
-		})
 	}
+	if slices.ContainsFunc(nodeLogSources, collectsJournal) {
+		mountHostPathsReadOnly(&otelCollector.Spec.OpenTelemetryCommonFields, journalctlHostPaths)
+		otelCollector.Spec.SecurityContext = withoutPrivilegeEscalation(otelCollector.Spec.SecurityContext)
+	}
+
+	// k8s_attributes scopes its informer to this node, and the node log receivers set k8s.node.name from it.
+	otelCollector.Spec.Env = append(otelCollector.Spec.Env, corev1.EnvVar{
+		Name: processor.NodeNameEnvVar,
+		ValueFrom: &corev1.EnvVarSource{
+			FieldRef: &corev1.ObjectFieldSelector{
+				FieldPath: "spec.nodeName",
+			},
+		},
+	})
 	setOtelCommonFieldsDefaults(&otelCollector.Spec.OpenTelemetryCommonFields, additionalArgs, saName)
 
 	if memoryLimit := collector.Spec.GetMemoryLimit(); memoryLimit != nil {
@@ -308,6 +317,27 @@ func (c *CollectorManager) getTenantsMatchingSelectors(ctx context.Context, labe
 	}
 
 	return tenantsForSelector.Items, nil
+}
+
+func (c *CollectorManager) getNodeLogSourcesOfTenants(ctx context.Context, tenants []v1alpha1.Tenant) ([]v1alpha1.NodeLogSource, error) {
+	var nodeLogSources v1alpha1.NodeLogSourceList
+	if err := c.List(ctx, &nodeLogSources); err != nil {
+		return nil, err
+	}
+
+	tenantNames := make(map[string]struct{}, len(tenants))
+	for _, tenant := range tenants {
+		tenantNames[tenant.Name] = struct{}{}
+	}
+
+	var ofTenants []v1alpha1.NodeLogSource
+	for _, source := range nodeLogSources.Items {
+		if _, found := tenantNames[source.Spec.Tenant]; found {
+			ofTenants = append(ofTenants, source)
+		}
+	}
+
+	return ofTenants, nil
 }
 
 func (c *CollectorManager) reconcileServiceAccount(collector *v1alpha1.Collector, scheme *runtime.Scheme) (v1alpha1.NamespacedName, error) {
@@ -559,27 +589,71 @@ func setOtelCommonFieldsDefaults(otelCommonFields *otelv1beta1.OpenTelemetryComm
 	}
 	otelCommonFields.Args = args
 
-	volumeConfigs := []struct {
-		name string
-		path string
-	}{
+	mountHostPathsReadOnly(otelCommonFields, []hostPathMount{
 		{name: "varlog", path: "/var/log"},
 		{name: "varlibdockercontainers", path: "/var/lib/docker/containers"},
+	})
+}
+
+type hostPathMount struct {
+	name     string
+	path     string
+	pathType corev1.HostPathType
+}
+
+// The collector image has no journalctl: the node's own runs in the pod, with its loader and libraries at their paths on the node.
+var journalctlHostPaths = []hostPathMount{
+	{name: "journalctl-usr", path: "/usr"},
+	{name: "journalctl-lib", path: "/lib"},
+	{name: "journalctl-lib64", path: "/lib64"},
+	// Without a type, a container runtime creates a missing path as a directory.
+	{name: "journalctl-machine-id", path: "/etc/machine-id", pathType: corev1.HostPathFile},
+	{name: "journalctl-run-log-journal", path: "/run/log/journal"},
+}
+
+func collectsJournal(source v1alpha1.NodeLogSource) bool {
+	return source.Spec.Journald != nil
+}
+
+// The node's /usr brings its setuid binaries into the pod, and journalctl needs none of them.
+func withoutPrivilegeEscalation(securityContext *corev1.SecurityContext) *corev1.SecurityContext {
+	if securityContext == nil {
+		return &corev1.SecurityContext{AllowPrivilegeEscalation: new(false)}
 	}
-	for _, config := range volumeConfigs {
-		if !volumeExists(otelCommonFields.Volumes, config.name) {
-			otelCommonFields.Volumes = append(otelCommonFields.Volumes, corev1.Volume{
-				Name: config.name,
-				HostPath: &corev1.HostPathVolumeSource{
-					Path: config.path,
-				},
-			})
-			otelCommonFields.VolumeMounts = append(otelCommonFields.VolumeMounts, corev1.VolumeMount{
-				Name:      config.name,
-				ReadOnly:  true,
-				MountPath: config.path,
-			})
+	// The API server refuses to deny it for a privileged container and for CAP_SYS_ADMIN.
+	if securityContext.AllowPrivilegeEscalation != nil || utils.DerefOrZero(securityContext.Privileged) || addsSysAdmin(securityContext.Capabilities) {
+		return securityContext
+	}
+
+	hardened := securityContext.DeepCopy()
+	hardened.AllowPrivilegeEscalation = new(false)
+
+	return hardened
+}
+
+func addsSysAdmin(capabilities *corev1.Capabilities) bool {
+	return capabilities != nil && slices.Contains(capabilities.Add, "CAP_SYS_ADMIN")
+}
+
+func mountHostPathsReadOnly(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields, mounts []hostPathMount) {
+	for _, mount := range mounts {
+		if volumeExists(otelCommonFields.Volumes, mount.name) {
+			continue
 		}
+
+		hostPath := &corev1.HostPathVolumeSource{Path: mount.path}
+		if mount.pathType != corev1.HostPathUnset {
+			hostPath.Type = new(mount.pathType)
+		}
+		otelCommonFields.Volumes = append(otelCommonFields.Volumes, corev1.Volume{
+			Name:     mount.name,
+			HostPath: hostPath,
+		})
+		otelCommonFields.VolumeMounts = append(otelCommonFields.VolumeMounts, corev1.VolumeMount{
+			Name:      mount.name,
+			ReadOnly:  true,
+			MountPath: mount.path,
+		})
 	}
 }
 
