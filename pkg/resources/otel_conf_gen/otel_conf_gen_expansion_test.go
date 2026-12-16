@@ -125,6 +125,14 @@ func TestAssembleConfig_tenantStringsAreNotExpandedByCollector(t *testing.T) {
 				},
 			},
 		},
+		Bridges: []v1alpha1.Bridge{{
+			Name: "bridge",
+			Spec: v1alpha1.BridgeSpec{
+				SourceTenant: tenantName,
+				TargetTenant: "tenant-b",
+				Condition:    `attributes["x"] == "` + payload + `"`,
+			},
+		}},
 		OutputsWithSecretData: outputs,
 		TenantSubscriptionMap: map[string][]v1alpha1.NamespacedName{tenantName: {subscriptionRef}},
 		SubscriptionOutputMap: map[v1alpha1.NamespacedName][]v1alpha1.NamespacedName{subscriptionRef: outputRefs},
@@ -144,6 +152,7 @@ func TestAssembleConfig_tenantStringsAreNotExpandedByCollector(t *testing.T) {
 	batchProcessorID := processor.OutputBatchProcessorID(v1alpha1.NamespacedName{Namespace: tenantNamespace, Name: "otlp-grpc"})
 	tenantControlled[batchProcessorID] = otelConfig.Processors.Object[batchProcessorID]
 	tenantControlled["routing/tenant_tenant-a_subscriptions"] = otelConfig.Connectors.Object["routing/tenant_tenant-a_subscriptions"]
+	tenantControlled["routing/bridge_bridge"] = otelConfig.Connectors.Object["routing/bridge_bridge"]
 
 	for componentName, componentConfig := range tenantControlled {
 		raw, err := json.Marshal(componentConfig)
