@@ -98,6 +98,12 @@ type PersistenceConfig struct {
 	// is unique for each tenant.
 	// If unset /var/lib/otelcol/file_storage/<tenant_name> will be used.
 	Directory string `json:"directory,omitempty"`
+
+	// Syncs the storage to disk after each write, which is slower; without it a power loss can damage the stored state.
+	Fsync bool `json:"fsync,omitempty"`
+
+	// Starts with an empty storage when the stored one panics at opening, instead of failing; the stored positions and queued records are lost.
+	Recreate bool `json:"recreate,omitempty"`
 }
 
 //+kubebuilder:validation:XValidation:rule="!(has(self.logSourceNamespaceSelectors) && self.logSourceNamespaceSelectors.size() > 0 && has(self.selectFromAllNamespaces) && self.selectFromAllNamespaces == true)",message="LogSourceNamespaceSelectors and SelectFromAllNamespaces cannot be set at the same time"

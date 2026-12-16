@@ -125,6 +125,15 @@ spec:
                   enableFileStorage:
                     description: Determines whether file storage is enabled or not.
                     type: boolean
+                  fsync:
+                    description: Syncs the storage to disk after each write, which
+                      is slower; without it a power loss can damage the stored state.
+                    type: boolean
+                  recreate:
+                    description: Starts with an empty storage when the stored one
+                      panics at opening, instead of failing; the stored positions
+                      and queued records are lost.
+                    type: boolean
                 type: object
               routeConfig:
                 description: |-

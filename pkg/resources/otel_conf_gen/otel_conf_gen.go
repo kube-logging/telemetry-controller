@@ -165,7 +165,7 @@ func (cfgInput *OtelColConfigInput) generateExtensions() (map[string]any, []stri
 
 	for _, tenant := range cfgInput.Tenants {
 		if !cfgInput.DryRunMode && tenant.Spec.PersistenceConfig.EnableFileStorage {
-			extensions[fmt.Sprintf("file_storage/%s", tenant.Name)] = storage.GenerateFileStorageExtensionForTenant(tenant.Spec.PersistenceConfig.Directory, tenant.Name)
+			extensions[fmt.Sprintf("file_storage/%s", tenant.Name)] = storage.GenerateFileStorageExtensionForTenant(tenant.Spec.PersistenceConfig, tenant.Name)
 		}
 	}
 

@@ -19,6 +19,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 )
 
 const (
@@ -27,11 +29,19 @@ const (
 
 var defaultFileStorageDirectoryWindows = filepath.Join(os.Getenv("ProgramData"), "Otelcol", "FileStorage")
 
-func GenerateFileStorageExtensionForTenant(persistDirPath string, tenantName string) map[string]any {
-	return map[string]any{
+func GenerateFileStorageExtensionForTenant(config v1alpha1.PersistenceConfig, tenantName string) map[string]any {
+	fileStorage := map[string]any{
 		"create_directory": true,
-		"directory":        DetermineFileStorageDirectory(persistDirPath, tenantName),
+		"directory":        DetermineFileStorageDirectory(config.Directory, tenantName),
 	}
+	if config.Fsync {
+		fileStorage["fsync"] = true
+	}
+	if config.Recreate {
+		fileStorage["recreate"] = true
+	}
+
+	return fileStorage
 }
 
 func DetermineFileStorageDirectory(persistDirPath string, tenantName string) string {
