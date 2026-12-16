@@ -344,6 +344,7 @@ var _ = Describe("Telemetry controller integration test", func() {
 		collectorKey := types.NamespacedName{Name: "example-collector"}
 		subscriptionKey := types.NamespacedName{Namespace: "tenant-1-ctrl", Name: "subscription-gated-condition"}
 		const condition = `IsMatch(body, "gated")`
+		var ungated *otelv1beta1.OpenTelemetryCommonFields
 		setOtelCommonFields := func(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields) {
 			Eventually(func(g Gomega) {
 				collector := &v1alpha1.Collector{}
@@ -356,7 +357,8 @@ var _ = Describe("Telemetry controller integration test", func() {
 		BeforeAll(func() {
 			collector := &v1alpha1.Collector{}
 			Expect(k8sClient.Get(ctx, collectorKey, collector)).To(Succeed())
-			DeferCleanup(setOtelCommonFields, collector.Spec.OtelCommonFields)
+			ungated = collector.Spec.OtelCommonFields
+			DeferCleanup(setOtelCommonFields, ungated)
 			setOtelCommonFields(&otelv1beta1.OpenTelemetryCommonFields{Args: map[string]string{"feature-gates": "+example.gate"}})
 			Eventually(func(g Gomega) {
 				cached := &v1alpha1.Collector{}
@@ -388,6 +390,16 @@ var _ = Describe("Telemetry controller integration test", func() {
 		It("Renders the condition as before", func() {
 			Eventually(func(g Gomega) {
 				g.Expect(tenantRouting(g)).To(hasCondition(condition))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Fails the subscription once the Collector drops the feature gate", func() {
+			setOtelCommonFields(ungated)
+
+			Eventually(func(g Gomega) {
+				subscription := &v1alpha1.Subscription{}
+				g.Expect(k8sClient.Get(ctx, subscriptionKey, subscription)).To(Succeed())
+				g.Expect(subscription.Status.State).To(Equal(state.StateFailed))
 			}, timeout, interval).Should(Succeed())
 		})
 	})

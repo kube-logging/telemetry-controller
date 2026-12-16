@@ -25,9 +25,11 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
+	ctrlbuilder "sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
@@ -211,6 +213,8 @@ func (r *RouteReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	for _, resource := range watchedResources {
 		builder = builder.Watches(resource, enqueueAllTenants)
 	}
+	// The condition check reads only the spec of a Collector, and its status changes on every failed reconcile.
+	builder = builder.Watches(&v1alpha1.Collector{}, enqueueAllTenants, ctrlbuilder.WithPredicates(predicate.GenerationChangedPredicate{}))
 
 	return builder.Complete(r)
 }
