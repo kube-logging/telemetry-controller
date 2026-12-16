@@ -190,6 +190,15 @@ func TestValidateCondition(t *testing.T) {
 	}
 }
 
+func TestValidateCondition_givesTheSameErrorOnEveryCall(t *testing.T) {
+	texts := map[string]struct{}{}
+	for range 50 {
+		texts[ValidateCondition(`IsMatch(body, "x")`).Error()] = struct{}{}
+	}
+
+	assert.Len(t, texts, 1, "a status that holds the error would change on every reconcile")
+}
+
 func TestGenerateRoutingConnectorForSubscriptionsOutputs(t *testing.T) {
 	tests := []struct {
 		name            string
