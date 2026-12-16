@@ -128,7 +128,7 @@ Core resource types:
   - ConfigMap generation from Tenant/Subscription/Output routing rules
   - RBAC (ServiceAccount, ClusterRole, ClusterRoleBinding)
   - Integration with opentelemetry-operator via `OpenTelemetryCollector` CR
-- **`RouteController`** — watches Tenants, Subscriptions, Outputs, and Bridges to trigger Collector reconciliation when routing rules change
+- **`RouteController`** — watches Tenants, Subscriptions, Outputs, Bridges, and Collectors to trigger Collector reconciliation when routing rules change
 
 ### Resource Generation (`pkg/resources/`)
 
@@ -186,6 +186,7 @@ newObj.Spec.Field = value
 - The collector reads durations with Go's `time.ParseDuration`. `Format=duration` alone admits `1d` and `5 minutes`, so every Output duration field also carries the Go duration `Pattern`.
 - A component ID without a name (`delta_to_cumulative`) also needs an entry in `exceptionComponents` in `validator/hooks.go`.
 - Collector feature gates are set in `assembleAdditionalArgs`. Gates from the Collector's `feature-gates` arg win over the generated ones (`mergeFeatureGates`).
+- A Subscription condition is checked with the routing connector's own `Config.Validate` (`connector.ValidateCondition`), and a condition that it refuses fails the Subscription. `validateSubscriptionsAndBridges` checks it again, because the collector can render an edited Subscription before its Tenant turns failed. A Bridge condition is checked only there: a refused one fails the reconcile of the Collector, and the Bridge itself stays ready. The checks run only where `isConditionCheckAuthoritative` holds: a Collector with another image or with its own feature gates can accept more, and the controller must never refuse a condition that the collector accepts. The route controller watches Collectors for this: a new or a deleted Collector, or a change of its image, feature gates or tenant selector, changes which Subscriptions fail. Keep the `routingconnector` module at the version of the default collector image.
 - When the default collector image changes, check generated config with the real binary: `docker run --rm -v <dir>:/cfg:ro <collector image> validate --config /cfg/<file>.yaml`.
 
 **Configuration Generation**: The reconciliation flow is:
@@ -197,7 +198,7 @@ Collector CR → BuildConfigInputForCollector() → GetOtelColConfig()
 
 **Error Handling**: Tenant failures trigger `requeueDelayOnFailedTenant` (20s) to prevent hot loops. Uses `emperror.dev/errors` for rich error context.
 
-**Requeue on Dependency Changes**: `RouteController` watches Tenants, Subscriptions, Outputs, and Bridges to trigger Collector reconciliation via `handler.EnqueueRequestsFromMapFunc`.
+**Requeue on Dependency Changes**: `RouteController` watches Tenants, Subscriptions, Outputs, Bridges, and Collectors to trigger Collector reconciliation via `handler.EnqueueRequestsFromMapFunc`.
 
 ## Testing
 

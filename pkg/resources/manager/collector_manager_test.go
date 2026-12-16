@@ -256,6 +256,82 @@ func TestIsAxoflowDistribution(t *testing.T) {
 	}
 }
 
+func TestIsConditionCheckAuthoritative(t *testing.T) {
+	tests := map[string]struct {
+		otelCommonFields *otelv1beta1.OpenTelemetryCommonFields
+		want             bool
+	}{
+		"the default image without own feature gates is checked": {
+			otelCommonFields: nil,
+			want:             true,
+		},
+		"common fields without an image are checked": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{},
+			want:             true,
+		},
+		"the default image set explicitly is checked": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{Image: axoflowOtelCollectorImageRef},
+			want:             true,
+		},
+		"another tag of the default image is skipped": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{Image: axoflowOtelCollectorImageRepo + "/axoflow-otel-collector:dev"},
+			want:             false,
+		},
+		"an own feature gate is skipped": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{Args: map[string]string{otelcolconfgen.FeatureGatesArg: "+example.gate"}},
+			want:             false,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			collector := &v1alpha1.Collector{Spec: v1alpha1.CollectorSpec{OtelCommonFields: tt.otelCommonFields}}
+			assert.Equal(t, tt.want, isConditionCheckAuthoritative(collector))
+		})
+	}
+}
+
+func TestValidateSubscriptionsAndBridges_bridgeCondition(t *testing.T) {
+	tests := map[string]struct {
+		condition       string
+		checkConditions bool
+		wantErr         string
+	}{
+		"a condition that the routing connector rejects fails the bridge": {
+			condition:       `IsMatch(body, "x")`,
+			checkConditions: true,
+			wantErr:         "bridge a-to-b has an invalid condition",
+		},
+		"a condition that the routing connector accepts passes": {
+			condition:       `IsMatch(log.body, "x")`,
+			checkConditions: true,
+		},
+		"a condition is not judged where the check is not authoritative": {
+			condition:       `IsMatch(body, "x")`,
+			checkConditions: false,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			tenants := []v1alpha1.Tenant{{Name: "a"}, {Name: "b"}}
+			subscriptions := map[v1alpha1.NamespacedName]v1alpha1.Subscription{}
+			bridges := []v1alpha1.Bridge{{
+				Name: "a-to-b",
+				Spec: v1alpha1.BridgeSpec{SourceTenant: "a", TargetTenant: "b", Condition: tt.condition},
+			}}
+
+			err := validateSubscriptionsAndBridges(&tenants, &subscriptions, &bridges, tt.checkConditions)
+
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestHandleVolumes_fileOutputStaysInItsOwnDirectory(t *testing.T) {
 	const namespace = "tenant-a"
 

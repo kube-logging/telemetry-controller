@@ -26,6 +26,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
@@ -247,6 +248,29 @@ func (t *TenantResourceManager) ValidateSubscriptionReferencedOutputsWithCache(c
 	}
 
 	return validOutputs, invalidOutputs
+}
+
+// IsConditionCheckAuthoritativeForTenant reports whether a Collector selects the tenant and the condition check is authoritative for every such Collector.
+func (t *TenantResourceManager) IsConditionCheckAuthoritativeForTenant(ctx context.Context, tenant *v1alpha1.Tenant) (bool, error) {
+	var collectors v1alpha1.CollectorList
+	if err := t.List(ctx, &collectors); err != nil {
+		return false, errors.Wrap(err, "failed to list collectors")
+	}
+
+	selected := false
+	for i := range collectors.Items {
+		selector, err := metav1.LabelSelectorAsSelector(&collectors.Items[i].Spec.TenantSelector)
+		// A Collector with an invalid selector serves no tenant; its own reconcile reports the error.
+		if err != nil || !selector.Matches(labels.Set(tenant.Labels)) {
+			continue
+		}
+		if !isConditionCheckAuthoritative(&collectors.Items[i]) {
+			return false, nil
+		}
+		selected = true
+	}
+
+	return selected, nil
 }
 
 // getNamespacesForSelectorSlice returns a list of namespaces that match the given label selectors

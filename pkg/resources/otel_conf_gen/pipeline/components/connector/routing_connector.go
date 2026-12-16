@@ -16,9 +16,14 @@ package connector
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
+	"emperror.dev/errors"
+	"github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector"
 	otelv1beta1 "github.com/open-telemetry/opentelemetry-operator/apis/v1beta1"
+	"go.opentelemetry.io/collector/pipeline"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
@@ -84,6 +89,33 @@ func GenerateRoutingConnectorForTenantsSubscriptions(tenantName string, tenantRo
 	}
 
 	return rc
+}
+
+// The connector prints the OTTL context names in map order, so the same condition would give another text on every call.
+var contextNames = regexp.MustCompile(`\["\w+"(?: "\w+")*\]`)
+
+// ValidateCondition returns the error that the collector's routing connector gives for a table entry with this condition.
+func ValidateCondition(condition string) error {
+	cfg := routingconnector.Config{
+		Table: []routingconnector.RoutingTableItem{{
+			Condition: condition,
+			Pipelines: []pipeline.ID{pipeline.NewID(pipeline.SignalLogs)},
+		}},
+	}
+
+	err := cfg.Validate()
+	if err == nil {
+		return nil
+	}
+
+	return errors.New(contextNames.ReplaceAllStringFunc(err.Error(), sortNames))
+}
+
+func sortNames(list string) string {
+	names := strings.Fields(strings.Trim(list, "[]"))
+	slices.Sort(names)
+
+	return "[" + strings.Join(names, " ") + "]"
 }
 
 func GenerateRoutingConnectorForSubscriptionsOutputs(subscriptionRef v1alpha1.NamespacedName, outputNames []v1alpha1.NamespacedName) RoutingConnector {

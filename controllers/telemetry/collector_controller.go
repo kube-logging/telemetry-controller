@@ -162,7 +162,7 @@ func handleCollectorCreation(ctx context.Context, collectorManager *manager.Coll
 		return errors.Wrapf(err, "failed to build config input for collector %s", collector.Name)
 	}
 
-	if err := collectorManager.ValidateConfigInput(collectorConfigInput); err != nil {
+	if err := collectorManager.ValidateConfigInput(collector, collectorConfigInput); err != nil {
 		if errors.Is(err, manager.ErrNoResources) {
 			return err
 		}

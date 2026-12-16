@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"emperror.dev/errors"
@@ -38,6 +39,7 @@ import (
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	otelcolconfgen "github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/connector"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/exporter"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/extension"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/extension/storage"
@@ -93,6 +95,10 @@ func (c *CollectorManager) BuildConfigInputForCollector(ctx context.Context, col
 
 		bridgeNames := tenant.Status.ConnectedBridges
 		for _, bridgeName := range bridgeNames {
+			// The source and the target tenant both list a Bridge.
+			if slices.ContainsFunc(bridgesReferencedByTenant, func(bridge v1alpha1.Bridge) bool { return bridge.Name == bridgeName }) {
+				continue
+			}
 			queriedBridge := &v1alpha1.Bridge{}
 			if err = c.Get(ctx, types.NamespacedName{Name: bridgeName}, queriedBridge); err != nil {
 				return otelcolconfgen.OtelColConfigInput{}, errors.Wrapf(err, "failed getting bridges for tenant %s", tenant.Name)
@@ -144,7 +150,7 @@ func (c *CollectorManager) BuildConfigInputForCollector(ctx context.Context, col
 	}, nil
 }
 
-func (c *CollectorManager) ValidateConfigInput(cfgInput otelcolconfgen.OtelColConfigInput) error {
+func (c *CollectorManager) ValidateConfigInput(collector *v1alpha1.Collector, cfgInput otelcolconfgen.OtelColConfigInput) error {
 	if cfgInput.IsEmpty() {
 		return ErrNoResources
 	}
@@ -153,11 +159,21 @@ func (c *CollectorManager) ValidateConfigInput(cfgInput otelcolconfgen.OtelColCo
 	if err := validateTenants(&cfgInput.Tenants); err != nil {
 		result = multierror.Append(result, err)
 	}
-	if err := validateSubscriptionsAndBridges(&cfgInput.Tenants, &cfgInput.Subscriptions, &cfgInput.Bridges); err != nil {
+	if err := validateSubscriptionsAndBridges(&cfgInput.Tenants, &cfgInput.Subscriptions, &cfgInput.Bridges, isConditionCheckAuthoritative(collector)); err != nil {
 		result = multierror.Append(result, err)
 	}
 
 	return result.ErrorOrNil()
+}
+
+// isConditionCheckAuthoritative reports whether the collector runs the routing connector that connector.ValidateCondition mirrors.
+func isConditionCheckAuthoritative(collector *v1alpha1.Collector) bool {
+	fields := collector.Spec.OtelCommonFields
+	if fields == nil {
+		return true
+	}
+
+	return (fields.Image == "" || fields.Image == axoflowOtelCollectorImageRef) && len(splitFeatureGates(fields.Args[otelcolconfgen.FeatureGatesArg])) == 0
 }
 
 func (c *CollectorManager) ReconcileRBAC(collector *v1alpha1.Collector, scheme *runtime.Scheme) (v1alpha1.NamespacedName, error) {
@@ -392,7 +408,7 @@ func validateTenants(tenants *[]v1alpha1.Tenant) error {
 	return result.ErrorOrNil()
 }
 
-func validateSubscriptionsAndBridges(tenants *[]v1alpha1.Tenant, subscriptions *map[v1alpha1.NamespacedName]v1alpha1.Subscription, bridges *[]v1alpha1.Bridge) error {
+func validateSubscriptionsAndBridges(tenants *[]v1alpha1.Tenant, subscriptions *map[v1alpha1.NamespacedName]v1alpha1.Subscription, bridges *[]v1alpha1.Bridge, checkConditions bool) error {
 	var result *multierror.Error
 
 	hasSubs := len(*subscriptions) > 0
@@ -405,6 +421,13 @@ func validateSubscriptionsAndBridges(tenants *[]v1alpha1.Tenant, subscriptions *
 		for _, subscription := range *subscriptions {
 			if len(subscription.Spec.Outputs) == 0 {
 				result = multierror.Append(result, errors.Errorf("subscription %s has no outputs", subscription.Name))
+			}
+			if !checkConditions {
+				continue
+			}
+			// The tenant may not be failed yet when a Subscription was just edited.
+			if err := connector.ValidateCondition(subscription.Spec.Condition); err != nil {
+				result = multierror.Append(result, errors.Wrapf(err, "subscription %s has an invalid condition", subscription.Name))
 			}
 		}
 	}
@@ -421,6 +444,12 @@ func validateSubscriptionsAndBridges(tenants *[]v1alpha1.Tenant, subscriptions *
 			}
 			if _, targetFound := tenantMap[bridge.Spec.TargetTenant]; !targetFound {
 				result = multierror.Append(result, errors.Errorf("bridge: %s has a target tenant: %s that does not exist", bridge.Name, bridge.Spec.TargetTenant))
+			}
+			if !checkConditions {
+				continue
+			}
+			if err := connector.ValidateCondition(bridge.Spec.Condition); err != nil {
+				result = multierror.Append(result, errors.Wrapf(err, "bridge %s has an invalid condition", bridge.Name))
 			}
 		}
 	}
