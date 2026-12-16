@@ -107,7 +107,7 @@ type CollectorSpec struct {
 	EventsToLogs *EventsToLogs `json:"eventsToLogs,omitempty"`
 
 	// InitContainerImage is the image used by the init container that prepares
-	// volume permissions for file storage and file outputs. Defaults to "busybox" when unset.
+	// volume permissions for file storage and file outputs. Defaults to "busybox:1.38.0" when unset.
 	InitContainerImage *string `json:"initContainerImage,omitempty"`
 
 	// Setting memory limits for the Collector using the memory limiter processor.

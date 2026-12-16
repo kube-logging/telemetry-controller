@@ -48,7 +48,7 @@ import (
 
 const (
 	otelCollectorKind             = "OpenTelemetryCollector"
-	defaultInitContainerImage     = "busybox"
+	defaultInitContainerImage     = "busybox:1.38.0"
 	axoflowOtelCollectorImageRepo = "ghcr.io/axoflow/axoflow-otel-collector"
 	axoflowOtelCollectorImageRef  = axoflowOtelCollectorImageRepo + "/axoflow-otel-collector:0.166.0-axoflow.0"
 )
