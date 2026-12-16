@@ -183,9 +183,11 @@ func (cfgInput *OtelColConfigInput) generateExtensions() (map[string]any, []stri
 	return extensions, extensionNames
 }
 
-func (cfgInput *OtelColConfigInput) generateReceivers() map[string]any {
+func (cfgInput *OtelColConfigInput) generateReceivers(ctx context.Context) map[string]any {
 	receivers := make(map[string]any)
 	for tenantName := range cfgInput.TenantSubscriptionMap {
+		maps.Copy(receivers, cfgInput.nodeLogReceivers(ctx, tenantName))
+
 		if tenantIdx := slices.IndexFunc(cfgInput.Tenants, func(t v1alpha1.Tenant) bool {
 			return tenantName == t.Name
 		}); tenantIdx != -1 {
@@ -201,6 +203,24 @@ func (cfgInput *OtelColConfigInput) generateReceivers() map[string]any {
 	}
 
 	return receivers
+}
+
+func (cfgInput *OtelColConfigInput) nodeLogReceivers(ctx context.Context, tenantName string) map[string]any {
+	receivers := make(map[string]any)
+
+	// The only error is a tenant that the input does not have.
+	tenant, err := cfgInput.GetTenantByName(tenantName)
+	if err != nil {
+		return receivers
+	}
+
+	for _, source := range cfgInput.NodeLogSources {
+		if source.Spec.Tenant == tenantName {
+			maps.Copy(receivers, receiver.GenerateNodeLogReceivers(source, cfgInput.DryRunMode, *tenant))
+		}
+	}
+
+	return escapeTenantConfigs(ctx, receivers)
 }
 
 func (cfgInput *OtelColConfigInput) generateConnectors() map[string]any {
@@ -237,7 +257,7 @@ func (cfgInput *OtelColConfigInput) generateConnectors() map[string]any {
 	return connectors
 }
 
-func (cfgInput *OtelColConfigInput) generateNamedPipelines() map[string]*otelv1beta1.Pipeline {
+func (cfgInput *OtelColConfigInput) generateNamedPipelines(ctx context.Context) map[string]*otelv1beta1.Pipeline {
 	const outputCountConnectorName = "count/output_metrics"
 	const outputBytesConnectorName = "bytes/exporter"
 
@@ -256,6 +276,9 @@ func (cfgInput *OtelColConfigInput) generateNamedPipelines() map[string]*otelv1b
 		// Generate a pipeline for the tenant
 		tenantRootPipeline := fmt.Sprintf("logs/tenant_%s", tenant)
 		namedPipelines[tenantRootPipeline] = pipeline.GenerateRootPipeline(cfgInput.Tenants, tenant, cfgInput.DryRunMode, cfgInput.EventsToLogs != nil)
+
+		nodeLogReceivers := slices.Sorted(maps.Keys(cfgInput.nodeLogReceivers(ctx, tenant)))
+		namedPipelines[tenantRootPipeline].Receivers = append(namedPipelines[tenantRootPipeline].Receivers, nodeLogReceivers...)
 
 		connector.GenerateRoutingConnectorForBridgesTenantPipeline(tenant, namedPipelines[tenantRootPipeline], cfgInput.Bridges)
 		processor.GenerateTransformProcessorForTenantPipeline(tenant, namedPipelines[tenantRootPipeline], cfgInput.Tenants)
@@ -342,9 +365,9 @@ func (cfgInput *OtelColConfigInput) AssembleConfig(ctx context.Context) (otelv1b
 	exporters := cfgInput.generateExporters(ctx)
 	processors := cfgInput.generateProcessors(ctx)
 	extensions, extensionNames := cfgInput.generateExtensions()
-	receivers := cfgInput.generateReceivers()
+	receivers := cfgInput.generateReceivers(ctx)
 	connectors := cfgInput.generateConnectors()
-	pipelines := cfgInput.generateNamedPipelines()
+	pipelines := cfgInput.generateNamedPipelines(ctx)
 	telemetry := cfgInput.generateTelemetry()
 
 	if _, ok := processors["memory_limiter"]; ok {

@@ -47,4 +47,11 @@ resources:
   kind: Bridge
   path: github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1
   version: v1alpha1
+- api:
+    crdVersion: v1
+  domain: kube-logging.dev
+  group: telemetry
+  kind: NodeLogSource
+  path: github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1
+  version: v1alpha1
 version: "3"

@@ -114,6 +114,9 @@ var _ = BeforeSuite(func() {
 	err = routeReconciler.SetupWithManager(k8sManager)
 	Expect(err).NotTo(HaveOccurred())
 
+	err = (&NodeLogSourceReconciler{Client: k8sClient}).SetupWithManager(k8sManager)
+	Expect(err).NotTo(HaveOccurred())
+
 	go func() {
 		defer GinkgoRecover()
 		err = k8sManager.Start(ctx)

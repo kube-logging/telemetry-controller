@@ -68,6 +68,7 @@ type ResourceRelations struct {
 	Tenants               []v1alpha1.Tenant
 	Subscriptions         map[v1alpha1.NamespacedName]v1alpha1.Subscription
 	Bridges               []v1alpha1.Bridge
+	NodeLogSources        []v1alpha1.NodeLogSource
 	OutputsWithSecretData []OutputWithSecretData
 	// Subscriptions map, where the key is the Tenants' name, value is a slice of subscriptions' namespaced name
 	TenantSubscriptionMap map[string][]v1alpha1.NamespacedName

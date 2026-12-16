@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: collector
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    nsSelector: node-logs
+  name: node-logs-ns
+---
+apiVersion: telemetry.kube-logging.dev/v1alpha1
+kind: Collector
+metadata:
+  name: example
+spec:
+  controlNamespace: collector
+  tenantSelector:
+    matchLabels:
+      collectorLabel: example
+---
+apiVersion: telemetry.kube-logging.dev/v1alpha1
+kind: Tenant
+metadata:
+  labels:
+    collectorLabel: example
+  name: node-logs
+spec:
+  subscriptionNamespaceSelectors:
+    - matchLabels:
+        nsSelector: node-logs
+---
+apiVersion: telemetry.kube-logging.dev/v1alpha1
+kind: NodeLogSource
+metadata:
+  name: node
+spec:
+  tenant: node-logs
+  journald:
+    units:
+      - tc-e2e-marker.service
+    startAt: beginning
+  files:
+    - name: marker
+      include:
+        - /var/log/tc-e2e/*.log
+      startAt: beginning
+---
+apiVersion: telemetry.kube-logging.dev/v1alpha1
+kind: Subscription
+metadata:
+  name: node-logs
+  namespace: node-logs-ns
+spec:
+  condition: "true"
+  outputs:
+    - name: otlp-test-output
+      namespace: node-logs-ns
+---
+apiVersion: telemetry.kube-logging.dev/v1alpha1
+kind: Output
+metadata:
+  name: otlp-test-output
+  namespace: node-logs-ns
+spec:
+  otlp:
+    endpoint: receiver-collector.telemetry-controller-system.svc.cluster.local:4317
+    tls:
+      insecure: true

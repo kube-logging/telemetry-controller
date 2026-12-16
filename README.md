@@ -322,6 +322,90 @@ Requirements and caveats:
 - **Image:** the collector image must contain the `k8seventsreceiver`. The default distribution includes it; if you override `otelCommonFields.image` with an image that lacks it, the collector will fail to start with an `unknown receiver "k8s_events"` error.
 - **Duplication:** the collector runs as a DaemonSet, so each event is read once per node. Expect one log record per event per node until leader election is supported.
 
+## Collecting node logs
+
+A `NodeLogSource` collects the logs of the nodes themselves for one tenant: the systemd journal and log files under `/var/log`. It is cluster-scoped, like a Tenant: it is the cluster admin's to create, tenant users cannot.
+
+```yaml
+apiVersion: telemetry.kube-logging.dev/v1alpha1
+kind: NodeLogSource
+metadata:
+  name: node
+spec:
+  tenant: example-tenant
+  journald:
+    units:                # optional: every unit when left out
+      - kubelet.service
+      - containerd.service
+    priority: info        # optional: the least severe priority to collect
+    startAt: end          # optional: beginning or end, used when there is no saved position
+  files:
+    - name: audit
+      include:
+        - /var/log/audit/audit.log
+```
+
+When set:
+
+- A `journald` receiver is generated for the source and a `filelog` receiver for each entry of `files`. They feed the pipeline of the tenant that `spec.tenant` names, so its subscriptions and outputs pick the records up. The tenant needs no `logSourceNamespaceSelectors`.
+- Each record carries the resource attributes `k8s.node.name`, `node_log_source.name` and `node_log_source.type` (`journald` or `file`); a record of a file also carries `node_log_source.file`.
+- The priority of a journal entry becomes the severity of its record.
+- An `include` path must stay under `/var/log` and can use `*`, `**` and `?`. A path under the pod log directories (`/var/log/pods`, `/var/log/containers`) is never read through a NodeLogSource; a symbolic link that points into them is (see Symbolic links below).
+- If the tenant enables persistence (`persistenceConfig.enableFileStorage`), the read positions are kept in the same file storage.
+- `kubectl get nodelogsources` shows the state of a source. It is `failed` when the tenant that it names does not exist.
+
+Requirements and caveats:
+
+- **journalctl comes from the node:** the collector image has no `journalctl`. With a `journald` source, the collector pod mounts the node's `/usr`, `/lib`, `/lib64`, `/etc/machine-id` and `/run/log/journal` read-only and runs the node's own `/usr/bin/journalctl`. On a node without it, or without `/etc/machine-id`, the collector does not start and collects nothing for any tenant.
+- **Access to the journal:** the controller adds no capability, and the default image does not run as root. Add the group that owns the journal files on the nodes to the Collector. Until then the receiver keeps retrying and the other logs keep flowing.
+
+  ```yaml
+  apiVersion: telemetry.kube-logging.dev/v1alpha1
+  kind: Collector
+  metadata:
+    name: example-collector
+  spec:
+    otelCommonFields:
+      podSecurityContext:
+        supplementalGroups: [999]   # the gid differs between distributions; on a node: stat -c %g /var/log/journal/*/system.journal (or /run/log/journal/...)
+  ```
+
+- **Access to the files:** the collector reads a file only when its user may. A file that only root can read, as the audit log usually is, needs a Collector that runs as root (`podSecurityContext.runAsUser: 0`).
+- **SELinux:** on a node with SELinux enforcing, a container with the default type (`container_t`) can read neither the pod logs, nor the files under `/var/log`, nor the journal. The collector stays running but collects none of these logs, and only a `journald` receiver logs an error. Set the type on the Collector:
+
+  | `seLinuxOptions.type` | Pod logs | Files under `/var/log` | Journal |
+  |---|---|---|---|
+  | not set (`container_t`) | no | no | no |
+  | `container_logreader_t`, no `journald` source | yes | yes | |
+  | `container_logreader_t`, a `journald` source | no | no | no: the collector does not start |
+  | `spc_t` | yes | yes | yes |
+
+  `container_logreader_t` is the SELinux type that container-selinux provides for log readers. It cannot run the node's `journalctl`, so with a `journald` source the collector does not start and collects nothing for any tenant. Without a policy module, a `journald` source needs `spc_t`. That takes the SELinux confinement off the collector; with the default image it still runs without root, without capabilities and without privilege escalation.
+
+  ```yaml
+  spec:
+    otelCommonFields:
+      podSecurityContext:
+        seLinuxOptions:
+          type: spc_t
+  ```
+
+  To keep the collector confined with a `journald` source, use `container_logreader_t`, save the rules below as `journalctl_logreader.cil` and load them on every node with `semodule -i journalctl_logreader.cil`. The last two rules are for a journal under `/run/log/journal`:
+
+  ```
+  (allow container_logreader_t journalctl_exec_t (file (execute execute_no_trans getattr ioctl lock map open read)))
+  (allow container_logreader_t var_log_t (dir (watch)))
+  (allow container_logreader_t syslogd_var_run_t (dir (getattr ioctl lock open read search watch)))
+  (allow container_logreader_t syslogd_var_run_t (file (getattr ioctl lock map open read)))
+  ```
+
+  Checked only on AlmaLinux 10 (container-selinux 2.240), k3s with `--selinux` and containerd, with a file under `/var/log` and with the audit log.
+- **Privilege escalation:** the node's `/usr` brings its setuid binaries into the pod, so the collector container gets `allowPrivilegeEscalation: false`. A Collector that sets the field itself, runs privileged or adds `CAP_SYS_ADMIN` keeps its own setting: the API server refuses the last two together with `false`.
+- **Image:** the node's `/usr`, `/lib` and `/lib64` hide the image's own. The default distribution is one static binary outside these paths; an image that keeps its binary or libraries under them does not work with a `journald` source. The image must contain the `journaldreceiver`.
+- **Directories that a node does not have:** a container runtime creates a missing mount source as an empty directory on the node, for example `/lib64` on an arm64 Debian node. To keep a mount out, define a volume of the same name on the Collector (`journalctl-usr`, `journalctl-lib`, `journalctl-lib64`, `journalctl-machine-id`, `journalctl-run-log-journal`): the controller leaves a volume that it finds alone.
+- **Symbolic links:** the `filelog` receiver follows symbolic links, also one that leads out of `/var/log` or into the pod log directories. Include only directories in which no one but the node's admin can create files.
+- **Dry run:** in `dryRunMode` the node logs are printed to the collector's own output, like every other record.
+
 ## Testing and Debugging
 
 ### Dry Run Mode

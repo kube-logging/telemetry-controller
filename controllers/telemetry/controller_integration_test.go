@@ -26,6 +26,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/extension"
@@ -236,6 +237,74 @@ var _ = Describe("Telemetry controller integration test", func() {
 				err := k8sClient.Get(ctx, types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}, createdOtelCollector)
 				return err == nil
 			}, timeout, interval).Should(BeTrue())
+		})
+	})
+	When("NodeLogSources name the tenant of their logs", Ordered, func() {
+		collectorKey := types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}
+
+		createSource := func(name string, spec v1alpha1.NodeLogSourceSpec) {
+			Expect(k8sClient.Create(ctx, &v1alpha1.NodeLogSource{Name: name, Spec: spec})).Should(Succeed())
+		}
+
+		sourceStatus := func(g Gomega, name string) v1alpha1.NodeLogSourceStatus {
+			source := &v1alpha1.NodeLogSource{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name}, source)).To(Succeed())
+			return source.Status
+		}
+
+		AfterAll(func() {
+			Expect(k8sClient.DeleteAllOf(ctx, &v1alpha1.NodeLogSource{})).Should(Succeed())
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &v1alpha1.Tenant{Name: "tenant-nobody-has"}))).Should(Succeed())
+		})
+
+		It("Mounts nothing for the journal of a tenant that the collector does not have", func() {
+			createSource("journal-of-nobody", v1alpha1.NodeLogSourceSpec{Tenant: "tenant-nobody-has", Journald: &v1alpha1.JournaldSource{}})
+			createSource("audit", v1alpha1.NodeLogSourceSpec{
+				Tenant: "tenant-1",
+				Files:  []v1alpha1.NodeLogFile{{Name: "log", Include: []string{"/var/log/audit/audit.log"}}},
+			})
+
+			Eventually(func(g Gomega) {
+				otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+				g.Expect(k8sClient.Get(ctx, collectorKey, otelCollector)).To(Succeed())
+
+				g.Expect(otelCollector.Spec.Config.Receivers.Object).To(HaveKey("file_log/audit_log"), "the collector has not seen the sources yet")
+				g.Expect(otelCollector.Spec.Config.Receivers.Object).NotTo(HaveKey("journald/journal-of-nobody"))
+				g.Expect(otelCollector.Spec.VolumeMounts).NotTo(ContainElement(HaveField("MountPath", "/usr")))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Collects the journal into the pipeline of a tenant that the collector has", func() {
+			createSource("journal", v1alpha1.NodeLogSourceSpec{Tenant: "tenant-1", Journald: &v1alpha1.JournaldSource{}})
+
+			Eventually(func(g Gomega) {
+				otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+				g.Expect(k8sClient.Get(ctx, collectorKey, otelCollector)).To(Succeed())
+
+				g.Expect(otelCollector.Spec.Config.Receivers.Object).To(HaveKey("journald/journal"))
+				g.Expect(otelCollector.Spec.Config.Service.Pipelines).To(HaveKey("logs/tenant_tenant-1"))
+				g.Expect(otelCollector.Spec.Config.Service.Pipelines["logs/tenant_tenant-1"].Receivers).To(ContainElements("file_log/audit_log", "journald/journal"))
+				g.Expect(otelCollector.Spec.VolumeMounts).To(ContainElement(HaveField("MountPath", "/usr")))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Reports whether the tenant of a source exists", func() {
+			Eventually(func(g Gomega) {
+				g.Expect(sourceStatus(g, "audit")).To(Equal(v1alpha1.NodeLogSourceStatus{State: state.StateReady}))
+				g.Expect(sourceStatus(g, "journal-of-nobody")).To(Equal(v1alpha1.NodeLogSourceStatus{
+					State:         state.StateFailed,
+					Problems:      []string{"tenant tenant-nobody-has does not exist"},
+					ProblemsCount: 1,
+				}))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Turns a source ready once its tenant exists", func() {
+			Expect(k8sClient.Create(ctx, &v1alpha1.Tenant{Name: "tenant-nobody-has"})).Should(Succeed())
+
+			Eventually(func(g Gomega) {
+				g.Expect(sourceStatus(g, "journal-of-nobody")).To(Equal(v1alpha1.NodeLogSourceStatus{State: state.StateReady}))
+			}, timeout, interval).Should(Succeed())
 		})
 	})
 	When("A tenant user tries to reach beyond its own namespace", Ordered, ContinueOnFailure, func() {

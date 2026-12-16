@@ -12,6 +12,7 @@ function main()
     test_filestorage_receiver_failure
     test_filestorage_collector_failure
     test_problem_tracking
+    test_node_log_source
 
     echo "E2E (helm) test: PASSED"
 }
@@ -189,6 +190,31 @@ function test_problem_tracking()
     
     helm_uninstall_log_generator_from_ns "problem-test-ns"
     undeploy_test_assets "e2e/testdata/problem_tracking/problem"
+}
+
+function test_node_log_source()
+{
+    # The sources read from the beginning, so the markers can be there before the collector.
+    docker exec kind-control-plane sh -c 'mkdir -p /var/log/tc-e2e && echo node-file-e2e-marker > /var/log/tc-e2e/app.log'
+    docker exec kind-control-plane systemd-run --unit tc-e2e-marker echo node-journal-e2e-marker
+
+    deploy_test_assets "e2e/testdata/node_log_source/"
+
+    # The collector is not root: it reads the journal through the group of the journal files, whose id depends on the node image.
+    local journal_gid
+    journal_gid=$(docker exec kind-control-plane sh -c 'stat -c %g "$(find /run/log/journal /var/log/journal -name system.journal 2>/dev/null | head -n 1)"')
+    kubectl patch collector example --type merge \
+        --patch "{\"spec\":{\"otelCommonFields\":{\"podSecurityContext\":{\"supplementalGroups\":[${journal_gid}]}}}}"
+
+    check_resource_status "nodelogsource" "" "node" "state" "ready"
+
+    check_logs_in_workload_with_regex "telemetry-controller-system" "deployments" "receiver-collector" "node-journal-e2e-marker"
+    check_logs_in_workload_with_regex "telemetry-controller-system" "deployments" "receiver-collector" "node-file-e2e-marker"
+    check_logs_in_workload_with_regex "telemetry-controller-system" "deployments" "receiver-collector" "node_log_source.type: Str\(journald\)"
+    check_logs_in_workload_with_regex "telemetry-controller-system" "deployments" "receiver-collector" "SeverityNumber: Info"
+
+    undeploy_test_assets "e2e/testdata/node_log_source/"
+    docker exec kind-control-plane rm -r /var/log/tc-e2e
 }
 
 function helm_install_log_generator_to_ns() {
