@@ -273,14 +273,15 @@ receivers:
       routes:
       - expr: body matches "^\\{"
         output: parser-docker
-      - expr: body matches "^[^ Z]+Z"
-        output: parser-containerd
+      - expr: body matches "^[^ ]+ (stdout|stderr) "
+        output: parser-cri
       type: router
-    - id: parser-containerd
+    - id: parser-cri
       output: extract_metadata_from_filepath
-      regex: ^(?P<time>[^ ^Z]+Z) (?P<stream>stdout|stderr) (?P<logtag>[^ ]*) ?(?P<log>.*)$
+      regex: ^(?P<time>[^ ]+) (?P<stream>stdout|stderr) (?P<logtag>[^ ]*) ?(?P<log>.*)$
       timestamp:
-        layout: '%Y-%m-%dT%H:%M:%S.%LZ'
+        layout: "2006-01-02T15:04:05.999999999Z07:00"
+        layout_type: gotime
         parse_from: attributes.time
       type: regex_parser
     - id: parser-docker
@@ -340,14 +341,15 @@ receivers:
       routes:
       - expr: body matches "^\\{"
         output: parser-docker
-      - expr: body matches "^[^ Z]+Z"
-        output: parser-containerd
+      - expr: body matches "^[^ ]+ (stdout|stderr) "
+        output: parser-cri
       type: router
-    - id: parser-containerd
+    - id: parser-cri
       output: extract_metadata_from_filepath
-      regex: ^(?P<time>[^ ^Z]+Z) (?P<stream>stdout|stderr) (?P<logtag>[^ ]*) ?(?P<log>.*)$
+      regex: ^(?P<time>[^ ]+) (?P<stream>stdout|stderr) (?P<logtag>[^ ]*) ?(?P<log>.*)$
       timestamp:
-        layout: '%Y-%m-%dT%H:%M:%S.%LZ'
+        layout: "2006-01-02T15:04:05.999999999Z07:00"
+        layout_type: gotime
         parse_from: attributes.time
       type: regex_parser
     - id: parser-docker
