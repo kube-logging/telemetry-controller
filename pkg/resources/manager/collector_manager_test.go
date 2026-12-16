@@ -291,6 +291,47 @@ func TestIsConditionCheckAuthoritative(t *testing.T) {
 	}
 }
 
+func TestValidateSubscriptionsAndBridges_bridgeCondition(t *testing.T) {
+	tests := map[string]struct {
+		condition       string
+		checkConditions bool
+		wantErr         string
+	}{
+		"a condition that the routing connector rejects fails the bridge": {
+			condition:       `IsMatch(body, "x")`,
+			checkConditions: true,
+			wantErr:         "bridge a-to-b has an invalid condition",
+		},
+		"a condition that the routing connector accepts passes": {
+			condition:       `IsMatch(log.body, "x")`,
+			checkConditions: true,
+		},
+		"a condition is not judged where the check is not authoritative": {
+			condition:       `IsMatch(body, "x")`,
+			checkConditions: false,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			tenants := []v1alpha1.Tenant{{Name: "a"}, {Name: "b"}}
+			subscriptions := map[v1alpha1.NamespacedName]v1alpha1.Subscription{}
+			bridges := []v1alpha1.Bridge{{
+				Name: "a-to-b",
+				Spec: v1alpha1.BridgeSpec{SourceTenant: "a", TargetTenant: "b", Condition: tt.condition},
+			}}
+
+			err := validateSubscriptionsAndBridges(&tenants, &subscriptions, &bridges, tt.checkConditions)
+
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestHandleVolumes_fileOutputStaysInItsOwnDirectory(t *testing.T) {
 	const namespace = "tenant-a"
 

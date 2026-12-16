@@ -440,6 +440,12 @@ func validateSubscriptionsAndBridges(tenants *[]v1alpha1.Tenant, subscriptions *
 			if _, targetFound := tenantMap[bridge.Spec.TargetTenant]; !targetFound {
 				result = multierror.Append(result, errors.Errorf("bridge: %s has a target tenant: %s that does not exist", bridge.Name, bridge.Spec.TargetTenant))
 			}
+			if !checkConditions {
+				continue
+			}
+			if err := connector.ValidateCondition(bridge.Spec.Condition); err != nil {
+				result = multierror.Append(result, errors.Wrapf(err, "bridge %s has an invalid condition", bridge.Name))
+			}
 		}
 	}
 
