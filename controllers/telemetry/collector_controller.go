@@ -16,7 +16,6 @@ package telemetry
 
 import (
 	"context"
-	"reflect"
 	"time"
 
 	"emperror.dev/errors"
@@ -71,7 +70,7 @@ func (r *CollectorReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 	collector.Spec.SetDefaults()
 
-	originalCollectorStatus := collector.Status
+	originalCollectorStatus := collector.Status.DeepCopy()
 	collectorManager.Info("reconciling collector", "name", collector.Name)
 
 	if err := handleCollectorCreation(ctx, collectorManager, collector, r.Scheme); err != nil {
@@ -80,7 +79,7 @@ func (r *CollectorReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	collector.Status.State = state.StateReady
 	collector.ClearProblems()
-	if !reflect.DeepEqual(originalCollectorStatus, collector.Status) {
+	if statusChanged(originalCollectorStatus, &collector.Status) {
 		collectorManager.Info("collector status changed")
 		if updateErr := r.Status().Update(ctx, collector); updateErr != nil {
 			return ctrl.Result{}, errors.Wrap(updateErr, "failed updating collector status")
