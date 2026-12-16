@@ -310,7 +310,7 @@ func TestHandleVolumes_initContainerImage(t *testing.T) {
 		image         string
 		expectedImage string
 	}{
-		{name: "Unset image defaults to busybox", image: "", expectedImage: "busybox"},
+		{name: "Unset image defaults to busybox", image: "", expectedImage: "busybox:1.38.0"},
 		{name: "Set image is used", image: "registry.local/busybox:1.36", expectedImage: "registry.local/busybox:1.36"},
 	}
 
