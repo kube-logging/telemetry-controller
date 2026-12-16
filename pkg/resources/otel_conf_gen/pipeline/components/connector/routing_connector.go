@@ -18,7 +18,9 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector"
 	otelv1beta1 "github.com/open-telemetry/opentelemetry-operator/apis/v1beta1"
+	"go.opentelemetry.io/collector/pipeline"
 
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
@@ -84,6 +86,18 @@ func GenerateRoutingConnectorForTenantsSubscriptions(tenantName string, tenantRo
 	}
 
 	return rc
+}
+
+// ValidateCondition returns the error that the collector's routing connector gives for a table entry with this condition.
+func ValidateCondition(condition string) error {
+	cfg := routingconnector.Config{
+		Table: []routingconnector.RoutingTableItem{{
+			Condition: condition,
+			Pipelines: []pipeline.ID{pipeline.NewID(pipeline.SignalLogs)},
+		}},
+	}
+
+	return cfg.Validate()
 }
 
 func GenerateRoutingConnectorForSubscriptionsOutputs(subscriptionRef v1alpha1.NamespacedName, outputNames []v1alpha1.NamespacedName) RoutingConnector {

@@ -150,6 +150,46 @@ func TestTenantRoutingTableOrder(t *testing.T) {
 	}
 }
 
+func TestValidateCondition(t *testing.T) {
+	tests := map[string]struct {
+		condition string
+		wantErr   string
+	}{
+		"true is accepted": {
+			condition: "true",
+		},
+		"a condition on resource attributes is accepted": {
+			condition: `IsMatch(attributes["k8s.namespace.name"], "^prod-")`,
+		},
+		"a path that names its context is accepted, as the connector infers that context": {
+			condition: `IsMatch(log.body, "x")`,
+		},
+		"a log path without its context name is refused": {
+			condition: `IsMatch(body, "x")`,
+			wantErr:   "context name",
+		},
+		"a syntax error is refused": {
+			condition: `attributes["a"] ==`,
+			wantErr:   "invalid syntax",
+		},
+		"an empty condition is refused, as the connector needs one": {
+			condition: "",
+			wantErr:   "no condition",
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			err := ValidateCondition(tt.condition)
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestGenerateRoutingConnectorForSubscriptionsOutputs(t *testing.T) {
 	tests := []struct {
 		name            string

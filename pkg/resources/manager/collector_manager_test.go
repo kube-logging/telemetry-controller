@@ -256,6 +256,41 @@ func TestIsAxoflowDistribution(t *testing.T) {
 	}
 }
 
+func TestIsConditionCheckAuthoritative(t *testing.T) {
+	tests := map[string]struct {
+		otelCommonFields *otelv1beta1.OpenTelemetryCommonFields
+		want             bool
+	}{
+		"the default image without own feature gates is checked": {
+			otelCommonFields: nil,
+			want:             true,
+		},
+		"common fields without an image are checked": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{},
+			want:             true,
+		},
+		"the default image set explicitly is checked": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{Image: axoflowOtelCollectorImageRef},
+			want:             true,
+		},
+		"another tag of the default image is skipped": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{Image: axoflowOtelCollectorImageRepo + "/axoflow-otel-collector:dev"},
+			want:             false,
+		},
+		"an own feature gate is skipped": {
+			otelCommonFields: &otelv1beta1.OpenTelemetryCommonFields{Args: map[string]string{otelcolconfgen.FeatureGatesArg: "+example.gate"}},
+			want:             false,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			collector := &v1alpha1.Collector{Spec: v1alpha1.CollectorSpec{OtelCommonFields: tt.otelCommonFields}}
+			assert.Equal(t, tt.want, isConditionCheckAuthoritative(collector))
+		})
+	}
+}
+
 func TestHandleVolumes_fileOutputStaysInItsOwnDirectory(t *testing.T) {
 	const namespace = "tenant-a"
 

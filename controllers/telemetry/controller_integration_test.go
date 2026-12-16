@@ -238,6 +238,159 @@ var _ = Describe("Telemetry controller integration test", func() {
 			}, timeout, interval).Should(BeTrue())
 		})
 	})
+	tenantRouting := func(g Gomega) any {
+		otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+		g.Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}, otelCollector)).To(Succeed())
+		g.Expect(otelCollector.Spec.Config.Connectors).NotTo(BeNil())
+		g.Expect(otelCollector.Spec.Config.Connectors.Object).To(HaveKey("routing/tenant_tenant-1_subscriptions"))
+		return otelCollector.Spec.Config.Connectors.Object["routing/tenant_tenant-1_subscriptions"]
+	}
+	hasCondition := func(condition string) OmegaMatcher {
+		return HaveKeyWithValue("table", ContainElement(HaveKeyWithValue("condition", condition)))
+	}
+	// These blocks run before the one that leaves a failed Output behind, after which the collector config stops changing.
+	When("A tenant user writes a condition that the collector cannot parse", Ordered, func() {
+		collectorKey := types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}
+		subscriptionKey := types.NamespacedName{Namespace: "tenant-1-ctrl", Name: "subscription-invalid-condition"}
+		const (
+			validPipeline   = "logs/tenant_tenant-1_subscription_tenant-1-ctrl_subscription-example-1"
+			invalidPipeline = "logs/tenant_tenant-1_subscription_tenant-1-ctrl_subscription-invalid-condition"
+		)
+		pipelines := func(g Gomega) map[string]*otelv1beta1.Pipeline {
+			otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+			g.Expect(k8sClient.Get(ctx, collectorKey, otelCollector)).To(Succeed())
+			return otelCollector.Spec.Config.Service.Pipelines
+		}
+
+		BeforeAll(func() {
+			Eventually(func(g Gomega) {
+				g.Expect(pipelines(g)).To(HaveKey(validPipeline))
+			}, timeout, interval).Should(Succeed())
+
+			subscription := &v1alpha1.Subscription{
+				Name: subscriptionKey.Name, Namespace: subscriptionKey.Namespace,
+				Spec: v1alpha1.SubscriptionSpec{
+					Condition: `IsMatch(body, "x")`,
+					Outputs:   []v1alpha1.NamespacedName{{Namespace: "tenant-1-ctrl", Name: "otlp-test-output-1"}},
+				},
+			}
+			Expect(k8sClient.Create(ctx, subscription)).Should(Succeed())
+			DeferCleanup(func() {
+				Expect(k8sClient.Delete(ctx, subscription)).Should(Succeed())
+			})
+		})
+
+		It("Fails the subscription with the parse error", func() {
+			Eventually(func(g Gomega) {
+				subscription := &v1alpha1.Subscription{}
+				g.Expect(k8sClient.Get(ctx, subscriptionKey, subscription)).To(Succeed())
+				g.Expect(subscription.Status.State).To(Equal(state.StateFailed))
+				g.Expect(subscription.Status.Problems).To(ContainElement(ContainSubstring("context name")))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Keeps the subscription out of the collector config and the valid one in", func() {
+			Consistently(func(g Gomega) {
+				g.Expect(pipelines(g)).To(And(HaveKey(validPipeline), Not(HaveKey(invalidPipeline))))
+			}, 3*time.Second, interval).Should(Succeed())
+		})
+	})
+	When("A tenant user edits a condition to one that the collector cannot parse", Ordered, func() {
+		subscriptionKey := types.NamespacedName{Namespace: "tenant-1-ctrl", Name: "subscription-edited-condition"}
+		const (
+			validCondition   = `attributes["edited"] == "x"`
+			invalidCondition = `IsMatch(body, "edited")`
+		)
+
+		BeforeAll(func() {
+			subscription := &v1alpha1.Subscription{
+				Name: subscriptionKey.Name, Namespace: subscriptionKey.Namespace,
+				Spec: v1alpha1.SubscriptionSpec{
+					Condition: validCondition,
+					Outputs:   []v1alpha1.NamespacedName{{Namespace: "tenant-1-ctrl", Name: "otlp-test-output-1"}},
+				},
+			}
+			Expect(k8sClient.Create(ctx, subscription)).Should(Succeed())
+			DeferCleanup(func() {
+				Expect(k8sClient.Delete(ctx, subscription)).Should(Succeed())
+			})
+			Eventually(func(g Gomega) {
+				g.Expect(tenantRouting(g)).To(hasCondition(validCondition))
+			}, timeout, interval).Should(Succeed())
+
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, subscriptionKey, subscription)).To(Succeed())
+				subscription.Spec.Condition = invalidCondition
+				g.Expect(k8sClient.Update(ctx, subscription)).To(Succeed())
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Fails the subscription with the parse error", func() {
+			Eventually(func(g Gomega) {
+				subscription := &v1alpha1.Subscription{}
+				g.Expect(k8sClient.Get(ctx, subscriptionKey, subscription)).To(Succeed())
+				g.Expect(subscription.Status.State).To(Equal(state.StateFailed))
+				g.Expect(subscription.Status.Problems).To(ContainElement(ContainSubstring("context name")))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Never renders the edited condition into the collector config", func() {
+			Consistently(func(g Gomega) {
+				g.Expect(tenantRouting(g)).NotTo(hasCondition(invalidCondition))
+			}, 3*time.Second, interval).Should(Succeed())
+		})
+	})
+	When("The Collector sets its own feature gate", Ordered, func() {
+		collectorKey := types.NamespacedName{Name: "example-collector"}
+		subscriptionKey := types.NamespacedName{Namespace: "tenant-1-ctrl", Name: "subscription-gated-condition"}
+		const condition = `IsMatch(body, "gated")`
+		setOtelCommonFields := func(otelCommonFields *otelv1beta1.OpenTelemetryCommonFields) {
+			Eventually(func(g Gomega) {
+				collector := &v1alpha1.Collector{}
+				g.Expect(k8sClient.Get(ctx, collectorKey, collector)).To(Succeed())
+				collector.Spec.OtelCommonFields = otelCommonFields
+				g.Expect(k8sClient.Update(ctx, collector)).To(Succeed())
+			}, timeout, interval).Should(Succeed())
+		}
+
+		BeforeAll(func() {
+			collector := &v1alpha1.Collector{}
+			Expect(k8sClient.Get(ctx, collectorKey, collector)).To(Succeed())
+			DeferCleanup(setOtelCommonFields, collector.Spec.OtelCommonFields)
+			setOtelCommonFields(&otelv1beta1.OpenTelemetryCommonFields{Args: map[string]string{"feature-gates": "+example.gate"}})
+			Eventually(func(g Gomega) {
+				cached := &v1alpha1.Collector{}
+				g.Expect(k8sClient.Get(ctx, collectorKey, cached)).To(Succeed())
+				g.Expect(cached.Spec.OtelCommonFields).To(HaveField("Args", HaveKey("feature-gates")))
+			}, timeout, interval).Should(Succeed())
+
+			subscription := &v1alpha1.Subscription{
+				Name: subscriptionKey.Name, Namespace: subscriptionKey.Namespace,
+				Spec: v1alpha1.SubscriptionSpec{
+					Condition: condition,
+					Outputs:   []v1alpha1.NamespacedName{{Namespace: "tenant-1-ctrl", Name: "otlp-test-output-1"}},
+				},
+			}
+			Expect(k8sClient.Create(ctx, subscription)).Should(Succeed())
+			DeferCleanup(func() {
+				Expect(k8sClient.Delete(ctx, subscription)).Should(Succeed())
+			})
+		})
+
+		It("Leaves a condition that the controller cannot judge ready", func() {
+			Eventually(func(g Gomega) {
+				subscription := &v1alpha1.Subscription{}
+				g.Expect(k8sClient.Get(ctx, subscriptionKey, subscription)).To(Succeed())
+				g.Expect(subscription.Status.State).To(Equal(state.StateReady))
+			}, timeout, interval).Should(Succeed())
+		})
+
+		It("Renders the condition as before", func() {
+			Eventually(func(g Gomega) {
+				g.Expect(tenantRouting(g)).To(hasCondition(condition))
+			}, timeout, interval).Should(Succeed())
+		})
+	})
 	When("A tenant user tries to reach beyond its own namespace", Ordered, ContinueOnFailure, func() {
 		const (
 			tenantNamespace    = "tenant-1-ctrl"

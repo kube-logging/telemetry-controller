@@ -33,6 +33,7 @@ import (
 	"github.com/kube-logging/telemetry-controller/api/telemetry/v1alpha1"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/manager"
 	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components"
+	"github.com/kube-logging/telemetry-controller/pkg/resources/otel_conf_gen/pipeline/components/connector"
 	"github.com/kube-logging/telemetry-controller/pkg/sdk/model"
 	"github.com/kube-logging/telemetry-controller/pkg/sdk/model/state"
 	"github.com/kube-logging/telemetry-controller/pkg/sdk/utils"
@@ -273,8 +274,8 @@ func handleOwnedResources(ctx context.Context, tenantResManager *manager.TenantR
 			components.SortNamespacedNames(subscriptionNames)
 			tenant.Status.Subscriptions = subscriptionNames
 
-			if err := validateSubscriptionOutputs(ctx, tenantResManager, tenant, resourcesForTenant, allOutputsForTenant); err != nil {
-				return errors.Wrapf(err, "failed to validate subscription outputs for tenant %s", tenant.Name)
+			if err := validateSubscriptions(ctx, tenantResManager, tenant, resourcesForTenant, allOutputsForTenant); err != nil {
+				return errors.Wrapf(err, "failed to validate subscriptions for tenant %s", tenant.Name)
 			}
 		}
 
@@ -288,7 +289,7 @@ func handleOwnedResources(ctx context.Context, tenantResManager *manager.TenantR
 	return nil
 }
 
-func validateSubscriptionOutputs(ctx context.Context, tenantResManager *manager.TenantResourceManager, tenant *v1alpha1.Tenant, subscriptionsForTenant []model.ResourceOwnedByTenant, outputsForTenant []model.ResourceOwnedByTenant) error {
+func validateSubscriptions(ctx context.Context, tenantResManager *manager.TenantResourceManager, tenant *v1alpha1.Tenant, subscriptionsForTenant []model.ResourceOwnedByTenant, outputsForTenant []model.ResourceOwnedByTenant) error {
 	realSubscriptionsForTenant, err := utils.GetConcreteTypeFromList[*v1alpha1.Subscription](utils.ToObject(subscriptionsForTenant))
 	if err != nil {
 		return errors.Wrapf(err, "failed to get concrete type from list for subscriptions for tenant %s", tenant.Name)
@@ -304,16 +305,27 @@ func validateSubscriptionOutputs(ctx context.Context, tenantResManager *manager.
 		outputMap[output.NamespacedName()] = output
 	}
 
+	checkConditions, err := tenantResManager.IsConditionCheckAuthoritativeForTenant(ctx, tenant)
+	if err != nil {
+		return errors.Wrapf(err, "failed to find the collectors of tenant %s", tenant.Name)
+	}
+
 	for _, subscription := range realSubscriptionsForTenant {
 		originalSubscriptionStatus := subscription.Status.DeepCopy()
 		validOutputs, invalidOutputs := tenantResManager.ValidateSubscriptionReferencedOutputsWithCache(ctx, subscription, outputMap)
-		switch len(invalidOutputs) {
-		case 0:
-			subscription.Status.State = state.StateReady
-			subscription.ClearProblems()
-		default:
+		problems := []string{}
+		if len(invalidOutputs) > 0 {
+			problems = append(problems, fmt.Sprintf("invalid outputs referenced by subscription %s: %s", subscription.Name, strings.Join(invalidOutputs, ", ")))
+		}
+		if checkConditions {
+			if err := connector.ValidateCondition(subscription.Spec.Condition); err != nil {
+				problems = append(problems, fmt.Sprintf("invalid condition: %s", err))
+			}
+		}
+		subscription.SetProblems(problems)
+		subscription.Status.State = state.StateReady
+		if len(problems) > 0 {
 			subscription.Status.State = state.StateFailed
-			subscription.AddProblem(fmt.Sprintf("invalid outputs referenced by subscription %s: %s", subscription.Name, strings.Join(invalidOutputs, ", ")))
 		}
 		components.SortNamespacedNames(validOutputs)
 		subscription.Status.Outputs = validOutputs
