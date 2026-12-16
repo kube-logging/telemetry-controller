@@ -48,7 +48,7 @@ func TestRouteReconciler_writesAStatusOnlyWhenItChanged(t *testing.T) {
 		&v1alpha1.Bridge{Name: "a-to-b", Spec: v1alpha1.BridgeSpec{SourceTenant: "a", TargetTenant: "b", Condition: "true"}},
 	)}
 	reconcileTenantA := func() {
-		_, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKey{Name: "a"}})
+		_, err := reconciler.Reconcile(t.Context(), ctrl.Request{Name: "a"})
 		require.NoError(t, err)
 	}
 
