@@ -162,7 +162,7 @@ newObj.Spec.Field = value
 **Status Management**: All CRs use structured status with:
 - `State` field (`StateReady`, `StateFailed`) from `pkg/sdk/model/state`
 - `Problems` array (severity, description) from `pkg/resources/problem`
-- Always compare original status before updating to avoid unnecessary API calls
+- Always compare original status before updating to avoid unnecessary API calls. Use `statusChanged`: `reflect.DeepEqual` sees a change on every reconcile, because an empty list reads back as nil
 
 **Multi-tenancy**: Tenants define namespace selectors that create isolation boundaries. Subscriptions must be in a namespace matching the tenant's `subscriptionNamespaceSelectors` and can only access logs from namespaces matching `logSourceNamespaceSelectors`.
 

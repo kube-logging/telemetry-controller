@@ -17,7 +17,6 @@ package telemetry
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -72,7 +71,7 @@ func (r *RouteReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
-	originalTenantStatus := tenant.Status
+	originalTenantStatus := tenant.Status.DeepCopy()
 	baseManager.Info("reconciling tenant", "name", tenant.Name)
 
 	steps := []tenantReconcileStep{
@@ -103,7 +102,7 @@ func (r *RouteReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 
 	tenant.Status.State = state.StateReady
 	tenant.ClearProblems()
-	if !reflect.DeepEqual(originalTenantStatus, tenant.Status) {
+	if statusChanged(originalTenantStatus, &tenant.Status) {
 		baseManager.Info("tenant status changed")
 		if updateErr := r.Status().Update(ctx, tenant); updateErr != nil {
 			return ctrl.Result{}, errors.Wrap(updateErr, "failed updating tenant status")
@@ -318,7 +317,7 @@ func validateSubscriptionOutputs(ctx context.Context, tenantResManager *manager.
 		components.SortNamespacedNames(validOutputs)
 		subscription.Status.Outputs = validOutputs
 
-		if !reflect.DeepEqual(originalSubscriptionStatus, subscription.Status) {
+		if statusChanged(originalSubscriptionStatus, &subscription.Status) {
 			if updateErr := tenantResManager.Status().Update(ctx, subscription); updateErr != nil {
 				return errors.Wrapf(updateErr, "failed updating subscription status for %s", subscription.NamespacedName().String())
 			}
@@ -356,7 +355,7 @@ func handleBridgeResources(ctx context.Context, bridgeManager *manager.BridgeMan
 		bridge.Status.State = state.StateReady
 		bridge.ClearProblems()
 
-		if !reflect.DeepEqual(originalBridgeStatus, &bridge.Status) {
+		if statusChanged(originalBridgeStatus, &bridge.Status) {
 			if updateErr := bridgeManager.Status().Update(ctx, bridge); updateErr != nil {
 				return errors.Wrapf(updateErr, "failed updating bridge %s status", bridge.Name)
 			}
