@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"emperror.dev/errors"
@@ -94,6 +95,10 @@ func (c *CollectorManager) BuildConfigInputForCollector(ctx context.Context, col
 
 		bridgeNames := tenant.Status.ConnectedBridges
 		for _, bridgeName := range bridgeNames {
+			// The source and the target tenant both list a Bridge.
+			if slices.ContainsFunc(bridgesReferencedByTenant, func(bridge v1alpha1.Bridge) bool { return bridge.Name == bridgeName }) {
+				continue
+			}
 			queriedBridge := &v1alpha1.Bridge{}
 			if err = c.Get(ctx, types.NamespacedName{Name: bridgeName}, queriedBridge); err != nil {
 				return otelcolconfgen.OtelColConfigInput{}, errors.Wrapf(err, "failed getting bridges for tenant %s", tenant.Name)

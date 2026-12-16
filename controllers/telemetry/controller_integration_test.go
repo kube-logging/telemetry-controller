@@ -340,6 +340,46 @@ var _ = Describe("Telemetry controller integration test", func() {
 			}, 3*time.Second, interval).Should(Succeed())
 		})
 	})
+	When("A Bridge has a condition that the collector cannot parse", Ordered, func() {
+		const bridgeName = "bridge-invalid-condition"
+		collectorStatus := func(g Gomega) v1alpha1.CollectorStatus {
+			collector := &v1alpha1.Collector{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "example-collector"}, collector)).To(Succeed())
+			return collector.Status
+		}
+		collectorIsReady := func(g Gomega) {
+			g.Expect(collectorStatus(g).State).To(Equal(state.StateReady))
+		}
+
+		BeforeAll(func() {
+			Eventually(collectorIsReady, timeout, interval).Should(Succeed())
+
+			bridge := &v1alpha1.Bridge{
+				Name: bridgeName,
+				Spec: v1alpha1.BridgeSpec{SourceTenant: "tenant-1", TargetTenant: "tenant-2", Condition: `IsMatch(body, "x")`},
+			}
+			Expect(k8sClient.Create(ctx, bridge)).Should(Succeed())
+			DeferCleanup(func() {
+				Expect(k8sClient.Delete(ctx, bridge)).Should(Succeed())
+				Eventually(collectorIsReady, timeout, interval).Should(Succeed())
+			})
+		})
+
+		It("Fails the Collector with the parse error, and the problem does not repeat", func() {
+			Eventually(func(g Gomega) {
+				g.Expect(collectorStatus(g).State).To(Equal(state.StateFailed))
+			}, timeout, interval).Should(Succeed())
+			Consistently(func(g Gomega) {
+				g.Expect(collectorStatus(g).Problems).To(ConsistOf(ContainSubstring("bridge " + bridgeName + " has an invalid condition")))
+			}, 3*time.Second, interval).Should(Succeed())
+		})
+
+		It("Keeps the bridge out of the collector config", func() {
+			otelCollector := &otelv1beta1.OpenTelemetryCollector{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: "collector", Name: "otelcollector-example-collector"}, otelCollector)).To(Succeed())
+			Expect(otelCollector.Spec.Config.Connectors.Object).NotTo(HaveKey("routing/bridge_" + bridgeName))
+		})
+	})
 	When("The Collector sets its own feature gate", Ordered, func() {
 		collectorKey := types.NamespacedName{Name: "example-collector"}
 		subscriptionKey := types.NamespacedName{Namespace: "tenant-1-ctrl", Name: "subscription-gated-condition"}
