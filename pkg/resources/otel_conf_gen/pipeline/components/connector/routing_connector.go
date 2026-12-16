@@ -106,7 +106,7 @@ func GenerateRoutingConnectorForSubscriptionsOutputs(subscriptionRef v1alpha1.Na
 func GenerateRoutingConnectorForBridge(bridge v1alpha1.Bridge) RoutingConnector {
 	rc := newRoutingConnector(fmt.Sprintf("routing/bridge_%s", bridge.Name), v1alpha1.RouteConfig{})
 	tableItem := RoutingConnectorTableItem{
-		Condition: bridge.Spec.Condition,
+		Condition: components.EscapeExpansion(bridge.Spec.Condition),
 		Pipelines: []string{fmt.Sprintf("logs/tenant_%s", bridge.Spec.TargetTenant)},
 	}
 	rc.Table = append(rc.Table, tableItem)
