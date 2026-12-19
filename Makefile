@@ -9,10 +9,10 @@ CONTROLLER_TOOLS_VERSION := 0.23.0
 KUSTOMIZE_VERSION := 5.8.1
 
 # renovate: datasource=github-releases depName=golangci/golangci-lint versioning=semver
-GOLANGCI_LINT_VERSION := 2.15.0
+GOLANGCI_LINT_VERSION := 2.16.0
 
 # renovate: datasource=github-releases depName=norwoodj/helm-docs versioning=semver
-HELM_DOCS_VERSION = 1.15.1
+HELM_DOCS_VERSION = 1.16.1
 
 # renovate: datasource=github-releases depName=kubernetes-sigs/kind versioning=semver
 KIND_VERSION ?= 0.33.0
@@ -29,7 +29,7 @@ ENVTEST_K8S_VERSION = 1.37.0
 ENVTEST_OTEL_OPERATOR_VERSION = 0.165.0
 
 # renovate: datasource=github-releases depName=cert-manager/cert-manager versioning=semver
-CERT_MANAGER_VERSION = 1.21.3
+CERT_MANAGER_VERSION = 1.22.0
 
 BIN := ${PWD}/bin
 OTEL_OPERATOR_CRD_DIR := crddir/github.com/open-telemetry/opentelemetry-operator
